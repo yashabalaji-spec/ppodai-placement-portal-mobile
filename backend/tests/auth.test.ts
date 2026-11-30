@@ -288,7 +288,20 @@ async function createFixture(
     enableResetEmail ? mailer : undefined,
     () => new Date(now),
   );
-  const app = createApp({ config, authService: service, repository });
+  const workflowRepository = {
+    getProfile: async () => null,
+    upsertProfile: async (profile: never) => profile,
+    listDrives: async () => [],
+    registerForDrive: async () => ({ registered: false, reason: 'Test fixture.' }),
+    submitCorrection: async () => ({ id: '00000000-0000-4000-8000-000000000002' }),
+    updateNotificationPreferences: async () => undefined,
+  };
+  const app = createApp({
+    config,
+    authService: service,
+    repository,
+    workflowRepository,
+  });
   return {
     app,
     repository,

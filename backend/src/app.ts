@@ -9,11 +9,14 @@ import { HttpError } from './errors.js';
 import { errorHandler, notFoundHandler } from './middleware/errors.js';
 import { requestContext } from './middleware/requestContext.js';
 import { asyncRoute } from './middleware/asyncRoute.js';
+import { createWorkflowRouter } from './workflows/routes.js';
+import type { StudentWorkflowRepository } from './workflows/types.js';
 
 export function createApp(input: {
   config: AppConfig;
   authService: AuthService;
   repository: AuthRepository;
+  workflowRepository: StudentWorkflowRepository;
 }): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -53,6 +56,14 @@ export function createApp(input: {
       authService: input.authService,
       repository: input.repository,
       config: input.config,
+    }),
+  );
+  app.use(
+    '/api/v1',
+    createWorkflowRouter({
+      authService: input.authService,
+      authRepository: input.repository,
+      workflowRepository: input.workflowRepository,
     }),
   );
 
