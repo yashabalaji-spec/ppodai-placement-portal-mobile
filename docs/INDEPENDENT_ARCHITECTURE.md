@@ -70,7 +70,7 @@ Use secure device storage (iOS Keychain / Android Keystore-backed storage) for r
 | Student | Own account, profile, registrations, offers, consent and notifications only. |
 | HR | Candidates/fields explicitly authorized for the HR's assigned drive/company; no unrestricted student directory. |
 
-The final role-capability matrix and 12-department mapping must be approved before authorization code or schema is implemented. The website's 15-branch convention must not be silently mapped to the requested 12 departments.
+The authentication foundation implements only the ten-role allowlist, one assigned role per user, basic auth permissions, and department-bound access to department metadata. Approve the full role-capability matrix before adding workflow permissions or role administration. The website's 15-branch convention must not be silently mapped to the requested 12 departments.
 
 ## Proposed API contract inventory
 
@@ -102,7 +102,7 @@ Use new, versioned migrations and foreign keys. All timestamps are `timestamptz`
 
 | Entity group | Proposed records and key relationships |
 |---|---|
-| Organization/access | `departments` (stable code and effective dates); `users`; `user_roles`; `user_department_scopes`; `auth_sessions`/hashed rotating refresh tokens; `verification_challenges`; `audit_events`. A user may have explicitly assigned roles/scopes; client role claims are never authoritative. |
+| Organization/access | `departments` (stable code and effective dates); `users`; separate `user_credentials`; `user_role_assignments`; `user_role_departments`; `auth_sessions`/hashed rotating refresh tokens; `verification_challenges`; `audit_events`. The current auth foundation permits one explicitly assigned role per user; client role claims are never authoritative. |
 | Student | `student_profiles` keyed to user; `student_degrees` (degree level, institution, dates, result); `student_skills`; `student_projects`; `student_internships`; `student_achievements`; `student_links`; `profile_correction_requests`; optional `profile_lock_events`. |
 | Documents | `resumes` and `attachments` store object key, owner, checksum, MIME/size, scan status and lifecycle metadata; file bytes stay in a private bucket, not public URLs. |
 | Placement | `companies`; `drives`; `drive_departments`; `drive_eligibility_rules`; `drive_questions`/options; `registrations`; `registration_answers`; `registration_events`; `placement_opt_outs`; `off_campus_offers`; `bonds`/`bond_acceptances`; round/result records where approved. Unique constraints prevent duplicate active registration and conflicting decisions. |
@@ -143,6 +143,12 @@ Use new, versioned migrations and foreign keys. All timestamps are `timestamptz`
 
 ## Current repository/release status
 
-The mobile scaffold is a login-only UI with no production API integration. The requested GitHub repository was not found by exact-name repository search; this environment has no configured Git remote and no GitHub CLI command. Therefore no repository was created and no push was attempted. Before public publication, sanitize the full Git history: the current base history tracks `android/app/debug.keystore`, and the README previously contained a machine-specific absolute path. The path has been replaced in the working tree and the ignore rules now exclude environment files and common key/certificate formats, but ignore rules do not remove a tracked file or erase its prior history.
+The current implementation phase adds the native common login/session flow, protected placeholders for all ten roles, and the independent authentication API/schema. The mobile app uses OS-secure refresh-token storage; backend roles, department scopes, and session status are reloaded from PostgreSQL. Remaining website workflows and dashboards are tracked in [FEATURE_PARITY_TRACKER.md](./FEATURE_PARITY_TRACKER.md) and are not implemented in this phase.
+
+The authentication foundation uses a standalone mobile password credential store because no institutional identity provider was approved in this phase. Confirm this choice before production launch; an approved OIDC/SSO requirement would need its own flow. It assigns one role per account pending policy approval for multi-role users.
+
+The mobile API requires a separately created PostgreSQL database and dedicated credentials. Do not apply migrations until the operator has created and verified that mobile-only database; no website database, migration, API, or data is used. SMTP reset delivery must be configured before password recovery is available. The Android release build no longer falls back to the debug signing key: it remains unsigned unless all release-signing values are supplied through the local environment.
+
+The requested GitHub repository was not found by exact-name repository search; this environment has no configured Git remote and no GitHub CLI command. Therefore no repository was created and no push was attempted. Before public publication, sanitize the full Git history: the current base history tracks `android/app/debug.keystore`, and an earlier README contained a machine-specific absolute path. The path has been replaced in the working tree and ignore rules exclude environment files and common private key/certificate formats, but ignore rules do not remove tracked files or erase prior history. No commit or push is authorized as part of this phase.
 
 Do not push the existing history as-is. After the owner chooses a safe history strategy and provides GitHub authentication/tool access, create the exact repository name `ppodai-placement-portal-mobile` and publish only after reviewing the sanitized commit set and the existing uncommitted scaffold changes.

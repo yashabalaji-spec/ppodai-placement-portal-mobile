@@ -1,18 +1,26 @@
-import { Pressable, PressableProps, StyleSheet, Text } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  PressableProps,
+  StyleSheet,
+  Text,
+} from 'react-native';
 import { colors } from '../theme/colors';
 
 type PrimaryButtonProps = {
   title: string;
-  onPress?: PressableProps['onPress'];
+  onPress: NonNullable<PressableProps['onPress']>;
   disabled?: boolean;
+  loading?: boolean;
 };
 
 export function PrimaryButton({
   title,
   onPress,
   disabled = false,
+  loading = false,
 }: PrimaryButtonProps) {
-  const isDisabled = disabled || onPress == null;
+  const isDisabled = disabled || loading;
 
   return (
     <Pressable
@@ -26,7 +34,11 @@ export function PrimaryButton({
         pressed && !isDisabled && styles.pressed,
       ]}
     >
-      <Text style={styles.title}>{title}</Text>
+      {loading ? (
+        <ActivityIndicator color={colors.white} />
+      ) : (
+        <Text style={styles.title}>{title}</Text>
+      )}
     </Pressable>
   );
 }
