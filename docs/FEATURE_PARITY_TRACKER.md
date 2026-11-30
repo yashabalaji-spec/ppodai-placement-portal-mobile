@@ -89,3 +89,22 @@ Separate evidence fields describe native UI, mock workflow, business logic, back
 | Department mapping | Exactly the twelve approved department codes; no legacy mapping | Resolve legacy 15-branch mapping before migrating or linking any website student/department data. |
 
 Only check an item and change its tracker rows to **TESTED** after the corresponding command/test succeeds. See [migration inventory](./MIGRATION_INVENTORY.md) for website source evidence and [architecture plan](./INDEPENDENT_ARCHITECTURE.md) for unresolved policy decisions.
+
+## Placement Portal Changes ZIP requirements
+
+| ZIP requirement | Native UI | Backend/API | Business logic | PostgreSQL | External provider | Status |
+|---|---|---|---|---|---|---|
+| PCC drive registration Excel | Mock registration/export module | `POST /api/v1/pcc/exports/registrations` generates real XLSX | Validates drive ID and 5,000-row export limit | Delivery is non-persistent until repository integration | None | MOCK IMPLEMENTED |
+| HR candidate and screening Excel | Mock report/module | `POST /api/v1/hr/exports/candidates` generates real XLSX | Role check and row validation | Database persistence pending | None | MOCK IMPLEMENTED |
+| Notification audit Excel | Mock audit ledger | `POST /api/v1/pcc/exports/notification-audit` generates real XLSX | Channel/status validation | Audit tables prepared; provider persistence pending | Provider response IDs require providers | MOCK IMPLEMENTED |
+| Registration opening/closing dates | Drive cards show opening and closing times labelled IST | Mock registration-window and drive records | Asia/Kolkata conversion and boundary checks | Migration stores local text and UTC timestamps; not applied | None | MOCK IMPLEMENTED |
+| Server-side deadline enforcement | Student registration control | Registration route rejects before/after windows | Opening/closing and eligibility rules | Transaction/persistent repository pending | None | IN PROGRESS |
+| 24h/6h/2h reminder policy | Mock policy controls | `PUT /api/v1/pcc/drives/:driveId/reminder-policy` | Validates allowed hours and 0–3 limit | Reminder tables and unique delivery constraint prepared | Scheduler/provider pending | MOCK IMPLEMENTED |
+| Duplicate reminder prevention | Mock delivery ledger | Reminder delivery schema and unique migration constraint | Duplicate function tested through delivery uniqueness | Reminder deliveries table not applied | Provider confirmation pending | IN PROGRESS |
+| Student-only drive registration | Student workspace and registration control | Backend role check and student-only route logic | Profile, department, CGPA, backlog, window checks | Registration table/constraint prepared | None | IN PROGRESS |
+| PCC analytics API | Mock analytics report module | `GET /api/v1/pcc/analytics` with date/batch filters | PCC/Dean/Admin authorization | Uses mock data until PostgreSQL repository exists | None | MOCK IMPLEMENTED |
+| Notification audit | Mock audit ledger | Audit endpoint and export route | PCC authorization and delivery status schema | Migration prepared; provider logs pending | Email/WhatsApp/push providers required | MOCK IMPLEMENTED |
+
+### ZIP inventory
+
+The located ZIP contains `CHANGES.md`, the deadline migration, website-side Excel helper, reminder policy, placement-drive service, PCC analytics panel, PCC dispatcher console, HR export action, and student-drive schedule changes. These are website references only and were not copied into React Native or connected to website APIs. The ZIP's browser local-storage and browser registration behavior are not persisted and are known gaps.

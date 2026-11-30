@@ -36,6 +36,7 @@ export type PlacementDrive = {
   ctc: number;
   date: string;
   deadline: string;
+  opensAt?: string;
   status: 'Draft' | 'Open' | 'Closed' | 'Completed';
   departments: DepartmentCode[];
   minCgpa: number;

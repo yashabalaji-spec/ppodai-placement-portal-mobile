@@ -34,6 +34,7 @@ async function main(): Promise<void> {
         maxActiveBacklogs: 0,
         opensAt: '2026-11-20T09:00:00Z',
         closesAt: '2026-12-10T23:59:00Z',
+        eligibleDepartments: ['CSE', 'ISE', 'AIML', 'AIDS'],
       },
     ],
     registerForDrive: async input => ({

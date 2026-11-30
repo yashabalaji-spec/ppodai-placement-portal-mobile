@@ -200,6 +200,8 @@ CREATE TABLE placement_drives (
   max_active_backlogs INTEGER NOT NULL DEFAULT 0 CHECK (max_active_backlogs >= 0),
   registration_opens_at TIMESTAMPTZ NOT NULL,
   registration_closes_at TIMESTAMPTZ NOT NULL,
+  registration_opens_local TEXT,
+  registration_closes_local TEXT,
   drive_at TIMESTAMPTZ,
   venue TEXT,
   status TEXT NOT NULL DEFAULT 'draft'
@@ -380,6 +382,24 @@ CREATE TABLE reminder_policies (
     AND jsonb_array_length(hours_before) <= 3
   )
 );
+
+CREATE TABLE reminder_deliveries (
+  id UUID PRIMARY KEY,
+  drive_id UUID NOT NULL REFERENCES placement_drives(id) ON DELETE CASCADE,
+  student_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reminder_hours INTEGER NOT NULL CHECK (reminder_hours IN (24, 6, 2)),
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'whatsapp', 'push', 'in_app')),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'sent', 'failed')),
+  provider_message_id TEXT,
+  attempt_count INTEGER NOT NULL DEFAULT 1 CHECK (attempt_count > 0),
+  attempted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  provider_response JSONB NOT NULL DEFAULT '{}'::jsonb,
+  UNIQUE (drive_id, student_user_id, reminder_hours)
+);
+
+CREATE INDEX reminder_deliveries_drive_status_idx
+  ON reminder_deliveries (drive_id, status, attempted_at DESC);
 
 CREATE TABLE placement_audit_events (
   id UUID PRIMARY KEY,

@@ -228,7 +228,12 @@ export function ModuleScreen({ route, navigation }: Props) {
           <View key={drive.id} style={styles.card}>
             <Text style={styles.cardTitle}>{drive.company} · {drive.role}</Text>
             <Text style={styles.detail}>CTC: ₹{drive.ctc} LPA · Date: {drive.date}</Text>
-            <Text style={styles.detail}>Deadline: {new Date(drive.deadline).toLocaleString()}</Text>
+            <Text style={styles.detail}>
+              Opens: {drive.opensAt ? new Date(drive.opensAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Not set'} IST
+            </Text>
+            <Text style={styles.detail}>
+              Deadline: {new Date(drive.deadline).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+            </Text>
             <Text style={styles.detail}>Departments: {drive.departments.join(', ')}</Text>
             <Text style={styles.detail}>CGPA: {drive.minCgpa} · Backlogs: maximum {drive.maxBacklogs}</Text>
             <FeedbackMessage message={eligibility.eligible ? 'Eligible based on mock profile.' : eligibility.reasons.join(' ')} tone={eligibility.eligible ? 'success' : 'error'} />

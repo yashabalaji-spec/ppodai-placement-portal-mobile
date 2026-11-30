@@ -77,3 +77,11 @@ export const notificationPreferencesSchema = z.object({
   inApp: z.boolean(),
   push: z.boolean(),
 }).strict();
+
+export const reminderPolicySchema = z.object({
+  driveId: z.string().uuid(),
+  maxReminders: z.number().int().min(0).max(3),
+  hours: z.array(z.union([z.literal(24), z.literal(6), z.literal(2)]))
+    .max(3),
+  enabled: z.boolean(),
+}).strict();

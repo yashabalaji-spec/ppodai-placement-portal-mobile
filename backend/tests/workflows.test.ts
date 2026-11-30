@@ -83,4 +83,14 @@ describe('student workflow API validation', () => {
       answers: {},
     })).status).toBe(401);
   });
+
+  it('requires authorization for PCC analytics and exports', async () => {
+    const authService = new AuthService(authRepository, config);
+    const app = createApp({ config, authService, repository: authRepository, workflowRepository });
+    expect((await request(app).get('/api/v1/pcc/analytics')).status).toBe(401);
+    expect((await request(app).post('/api/v1/pcc/exports/registrations').send({
+      driveId: '00000000-0000-4000-8000-000000000001',
+      rows: [],
+    })).status).toBe(401);
+  });
 });

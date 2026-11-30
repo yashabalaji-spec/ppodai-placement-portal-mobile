@@ -31,6 +31,7 @@ export type DriveRecord = {
   maxActiveBacklogs: number;
   opensAt: string;
   closesAt: string;
+  eligibleDepartments?: DepartmentCode[];
 };
 
 export interface StudentWorkflowRepository {
