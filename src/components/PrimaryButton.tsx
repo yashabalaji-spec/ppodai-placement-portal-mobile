@@ -12,6 +12,7 @@ type PrimaryButtonProps = {
   onPress: NonNullable<PressableProps['onPress']>;
   disabled?: boolean;
   loading?: boolean;
+  color?: string;
 };
 
 export function PrimaryButton({
@@ -19,8 +20,9 @@ export function PrimaryButton({
   onPress,
   disabled = false,
   loading = false,
+  color = colors.navy,
 }: PrimaryButtonProps) {
-  const isDisabled = disabled || loading;
+  const isDisabled = disabled || loading || onPress == null;
 
   return (
     <Pressable
@@ -30,6 +32,7 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        { backgroundColor: color },
         isDisabled && styles.disabled,
         pressed && !isDisabled && styles.pressed,
       ]}
@@ -46,7 +49,6 @@ export function PrimaryButton({
 const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
-    backgroundColor: colors.navy,
     borderRadius: 12,
     justifyContent: 'center',
     minHeight: 54,
