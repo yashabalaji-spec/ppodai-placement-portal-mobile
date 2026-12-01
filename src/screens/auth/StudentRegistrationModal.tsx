@@ -11,12 +11,10 @@ import {
 } from 'react-native';
 import { DEPARTMENTS } from '../../types/auth';
 import {
-  mockStudentOnboarding,
   validateStudentRegistration,
   type StudentRegistrationInput,
-  type StudentRegistrationProfile,
-  type StudentVerificationChannel,
-} from '../../services/studentOnboardingMock';
+} from '../../domain/studentRegistration';
+import { authApi } from '../../services/authApi';
 import { colors } from '../../theme/colors';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
@@ -24,7 +22,7 @@ import { PrimaryButton } from '../../components/PrimaryButton';
 type Props = {
   visible: boolean;
   onClose: () => void;
-  onComplete: (profile: StudentRegistrationProfile) => void;
+  onComplete: (identifier: string) => void;
 };
 
 const EMPTY_INPUT: StudentRegistrationInput = {
@@ -41,23 +39,31 @@ const EMPTY_INPUT: StudentRegistrationInput = {
   confirmPassword: '',
 };
 
-const CHANNEL_TITLES: Record<StudentVerificationChannel, string> = {
+type VerificationChannel = 'email' | 'phone';
+
+const CHANNEL_TITLES: Record<VerificationChannel, string> = {
   phone: 'Phone number',
-  personal_email: 'Personal email',
-  college_email: 'College email',
+  email: 'College email',
 };
 
 export function StudentRegistrationModal({ visible, onClose, onComplete }: Props) {
   const [input, setInput] = useState(EMPTY_INPUT);
   const [errors, setErrors] = useState<Partial<Record<keyof StudentRegistrationInput, string>>>({});
-  const [requestId, setRequestId] = useState<string | null>(null);
-  const [channels, setChannels] = useState<StudentVerificationChannel[]>([]);
-  const [mockCodes, setMockCodes] = useState<Partial<Record<StudentVerificationChannel, string>>>({});
-  const [verified, setVerified] = useState<Set<StudentVerificationChannel>>(new Set());
-  const [codes, setCodes] = useState<Partial<Record<StudentVerificationChannel, string>>>({});
+  const [registrationId, setRegistrationId] = useState<string | null>(null);
+  const [emailSent, setEmailSent] = useState(false);
+  const [phoneSent, setPhoneSent] = useState(false);
+  const [verified, setVerified] = useState<Record<VerificationChannel, boolean>>({
+    email: false,
+    phone: false,
+  });
+  const [codes, setCodes] = useState<Record<VerificationChannel, string>>({
+    email: '',
+    phone: '',
+  });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [completedProfile, setCompletedProfile] = useState<StudentRegistrationProfile | null>(null);
+  const [activatedIdentifier, setActivatedIdentifier] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const updateField = <K extends keyof StudentRegistrationInput>(
     key: K,
@@ -70,14 +76,15 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
   const reset = () => {
     setInput(EMPTY_INPUT);
     setErrors({});
-    setRequestId(null);
-    setChannels([]);
-    setMockCodes({});
-    setVerified(new Set());
-    setCodes({});
+    setRegistrationId(null);
+    setEmailSent(false);
+    setPhoneSent(false);
+    setVerified({ email: false, phone: false });
+    setCodes({ email: '', phone: '' });
     setMessage(null);
     setError(null);
-    setCompletedProfile(null);
+    setActivatedIdentifier(null);
+    setIsSubmitting(false);
   };
 
   const close = () => {
@@ -85,65 +92,77 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
     onClose();
   };
 
-  const beginVerification = () => {
+  const beginVerification = async () => {
     setError(null);
     setMessage(null);
     const fieldErrors = validateStudentRegistration(input);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length) return;
+    setIsSubmitting(true);
     try {
-      const result = mockStudentOnboarding.begin(input);
-      setRequestId(result.requestId);
-      setChannels(result.channels);
-      setMockCodes(result.mockCodes);
-      setMessage('Development mock only: no SMS or email was sent.');
+      const result = await authApi.startStudentRegistration(input);
+      setRegistrationId(result.registrationId);
+      setEmailSent(result.emailSent);
+      setPhoneSent(result.phoneSent);
+      setMessage([
+        result.emailSent
+          ? 'College email verification code sent.'
+          : 'College email delivery failed. Use the resend button to try again.',
+        result.phoneSent
+          ? 'Phone verification code sent.'
+          : 'Phone delivery failed. Use the resend button to try again.',
+      ].join(' '));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to start registration.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const verifyChannel = (channel: StudentVerificationChannel) => {
+  const verifyChannel = async (channel: VerificationChannel) => {
     setError(null);
     setMessage(null);
-    if (!requestId) return;
+    if (!registrationId) return;
+    setIsSubmitting(true);
     try {
-      mockStudentOnboarding.verify(requestId, channel, codes[channel] ?? '');
-      setVerified((current) => new Set(current).add(channel));
-      setMessage(`${CHANNEL_TITLES[channel]} verified using the development mock.`);
+      const progress = channel === 'email'
+        ? await authApi.verifyStudentRegistrationEmail(registrationId, codes.email)
+        : await authApi.verifyStudentRegistrationPhone(registrationId, codes.phone);
+      setVerified({
+        email: progress.emailVerified,
+        phone: progress.phoneVerified,
+      });
+      if (progress.activated) {
+        const identifier = progress.identifier ?? input.usn.trim().toUpperCase();
+        setActivatedIdentifier(identifier);
+        setInput((current) => ({ ...current, password: '', confirmPassword: '' }));
+        onComplete(identifier);
+        setMessage('Account activated. Sign in with your USN and password. FPC profile verification is still required for placement workflows.');
+      } else {
+        setMessage(`${CHANNEL_TITLES[channel]} verified.`);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to verify this contact.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const resendCode = (channel: StudentVerificationChannel) => {
+  const resendCode = async (channel: VerificationChannel) => {
     setError(null);
     setMessage(null);
-    if (!requestId) return;
+    if (!registrationId) return;
+    setIsSubmitting(true);
     try {
-      const code = mockStudentOnboarding.resend(requestId, channel);
-      setMockCodes((current) => ({ ...current, [channel]: code }));
+      await authApi.resendStudentRegistrationCode(registrationId, channel);
       setCodes((current) => ({ ...current, [channel]: '' }));
-      setVerified((current) => {
-        const next = new Set(current);
-        next.delete(channel);
-        return next;
-      });
-      setMessage(`A new development mock code is ready for ${CHANNEL_TITLES[channel]}; none was sent.`);
+      if (channel === 'email') setEmailSent(true);
+      else setPhoneSent(true);
+      setMessage(`A new ${CHANNEL_TITLES[channel].toLowerCase()} verification code was requested.`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to resend the mock code.');
-    }
-  };
-
-  const submitRegistration = () => {
-    setError(null);
-    if (!requestId) return;
-    try {
-      const profile = mockStudentOnboarding.complete(requestId);
-      setInput(EMPTY_INPUT);
-      setCompletedProfile(profile);
-      onComplete(profile);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to submit registration.');
+      setError(reason instanceof Error ? reason.message : 'Unable to resend the verification code.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -157,64 +176,77 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
           <View style={styles.heading}>
             <View style={styles.headingCopy}>
               <Text style={styles.title}>Student account registration</Text>
-              <Text style={styles.subtitle}>Development mock workflow · no account login is created</Text>
+              <Text style={styles.subtitle}>Create a mobile account with verified college email and phone</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close student registration" onPress={close}>
               <Text style={styles.close}>×</Text>
             </Pressable>
           </View>
 
-          {completedProfile ? (
+          {activatedIdentifier ? (
             <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.successTitle}>Registration request saved</Text>
+              <Text accessibilityRole="header" style={styles.successTitle}>Account activated</Text>
               <Text style={styles.body}>
-                {completedProfile.usn} is recorded in this app process as pending backend provisioning.
-                No password was stored and this request cannot sign in until a real backend provisions
-                and approves the account.
+                {activatedIdentifier} can now sign in. An FPC must separately verify your student profile
+                before you can access placement drives, applications, resumes, offers, or bonds.
               </Text>
-              <Text style={styles.status}>Status: {completedProfile.status}</Text>
               <PrimaryButton onPress={close} title="Done" />
             </View>
-          ) : requestId ? (
+          ) : registrationId ? (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Verify your contact details</Text>
-              <Text style={styles.warning}>
-                Mock verification codes are shown for development only. No SMS or email is sent.
+              <Text style={styles.sectionTitle}>Verify your college email and phone</Text>
+              <Text style={styles.body}>
+                Your account activates only after the backend confirms both codes. Verification codes are
+                never displayed in this app.
               </Text>
-              {channels.map((channel) => (
+              {(['email', 'phone'] as const).map((channel) => {
+                const sent = channel === 'email' ? emailSent : phoneSent;
+                const destination = channel === 'email' ? input.collegeEmail : input.phone;
+                return (
                 <View key={channel} style={styles.verificationCard}>
                   <Text style={styles.fieldLabel}>{CHANNEL_TITLES[channel]}</Text>
-                  <Text style={styles.mockCode}>
-                    Development mock code (not sent): {mockCodes[channel]}
+                  <Text style={styles.body}>
+                    {sent
+                      ? `Verification code sent to ${destination}.`
+                      : 'Code delivery failed. Request a new code to continue.'}
                   </Text>
-                  {verified.has(channel) ? (
+                  {verified[channel] ? (
                     <Text style={styles.status}>Verified</Text>
                   ) : (
                     <>
                       <FormField
                         accessibilityLabel={`${CHANNEL_TITLES[channel]} OTP`}
                         keyboardType="number-pad"
-                        label="Six-digit mock OTP"
+                        label="Six-digit verification code"
                         onChangeText={(value) => setCodes((current) => ({
                           ...current,
                           [channel]: value.replace(/\D/g, '').slice(0, 6),
                         }))}
-                        placeholder="Enter mock code"
-                        value={codes[channel] ?? ''}
+                        placeholder="Enter code"
+                        value={codes[channel]}
                       />
                       <View style={styles.buttonRow}>
-                        <PrimaryButton onPress={() => verifyChannel(channel)} title="Verify" />
-                        <PrimaryButton color={colors.teal} onPress={() => resendCode(channel)} title="Resend mock OTP" />
+                        {sent ? (
+                          <PrimaryButton
+                            disabled={isSubmitting || codes[channel].length !== 6}
+                            loading={isSubmitting}
+                            onPress={() => verifyChannel(channel)}
+                            title="Verify"
+                          />
+                        ) : null}
+                        <PrimaryButton
+                          color={colors.teal}
+                          disabled={isSubmitting}
+                          loading={isSubmitting}
+                          onPress={() => resendCode(channel)}
+                          title={sent ? 'Resend code' : 'Send code'}
+                        />
                       </View>
                     </>
                   )}
                 </View>
-              ))}
-              <PrimaryButton
-                disabled={channels.some((channel) => !verified.has(channel))}
-                onPress={submitRegistration}
-                title="Submit registration request"
-              />
+                );
+              })}
             </View>
           ) : (
             <View style={styles.card}>
@@ -222,8 +254,8 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
               <FormField autoCapitalize="words" error={errors.fullName} label="Student name *" onChangeText={(value) => updateField('fullName', value)} placeholder="Full name" value={input.fullName} />
               <FormField autoCapitalize="characters" error={errors.usn} label="USN *" onChangeText={(value) => updateField('usn', value)} placeholder="College USN" value={input.usn} />
               <FormField autoCapitalize="none" error={errors.personalEmail} keyboardType="email-address" label="Personal email *" onChangeText={(value) => updateField('personalEmail', value)} placeholder="name@example.com" value={input.personalEmail} />
-              <FormField autoCapitalize="none" error={errors.collegeEmail} keyboardType="email-address" label="College email (required from semester 5) *" onChangeText={(value) => updateField('collegeEmail', value)} placeholder="name@college.edu" value={input.collegeEmail} />
-              <FormField error={errors.phone} keyboardType="phone-pad" label="Phone number *" onChangeText={(value) => updateField('phone', value)} placeholder="+91..." value={input.phone} />
+              <FormField autoCapitalize="none" error={errors.collegeEmail} keyboardType="email-address" label="College email *" onChangeText={(value) => updateField('collegeEmail', value)} placeholder="name@college.edu" value={input.collegeEmail} />
+              <FormField error={errors.phone} keyboardType="phone-pad" label="Phone number *" onChangeText={(value) => updateField('phone', value)} placeholder="+919876543210" value={input.phone} />
               <Text style={styles.fieldLabel}>Department *</Text>
               <View style={styles.departmentGrid}>
                 {DEPARTMENTS.map(({ code }) => (
@@ -245,13 +277,18 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
                   <FormField error={errors.batch} keyboardType="number-pad" label="Batch year *" onChangeText={(value) => updateField('batch', value)} placeholder="2027" value={input.batch} />
                 </View>
                 <View style={styles.half}>
-                  <FormField error={errors.semester} keyboardType="number-pad" label="Semester *" onChangeText={(value) => updateField('semester', value)} placeholder="1–8" value={input.semester} />
+                  <FormField error={errors.semester} keyboardType="number-pad" label="Semester *" onChangeText={(value) => updateField('semester', value)} placeholder="1–12" value={input.semester} />
                 </View>
               </View>
               <FormField error={errors.password} label="Password *" onChangeText={(value) => updateField('password', value)} placeholder="At least 12 characters" secureTextEntry value={input.password} />
               <FormField error={errors.confirmPassword} label="Confirm password *" onChangeText={(value) => updateField('confirmPassword', value)} placeholder="Repeat password" secureTextEntry value={input.confirmPassword} />
-              <Text style={styles.body}>Password is used only for local validation and is never saved by this mock workflow.</Text>
-              <PrimaryButton onPress={beginVerification} title="Continue to contact verification" />
+              <Text style={styles.body}>The mobile app does not save your password. The backend stores only a one-way password hash.</Text>
+              <PrimaryButton
+                disabled={isSubmitting}
+                loading={isSubmitting}
+                onPress={beginVerification}
+                title="Create account and send verification codes"
+              />
             </View>
           )}
 

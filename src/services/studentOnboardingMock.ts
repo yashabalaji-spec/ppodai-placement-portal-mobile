@@ -1,27 +1,21 @@
-import { DEPARTMENTS } from '../types/auth';
+import {
+  validateStudentRegistration,
+  type StudentRegistrationInput,
+  type StudentVerificationChannel,
+} from '../domain/studentRegistration';
 
-export type StudentVerificationChannel = 'phone' | 'personal_email' | 'college_email';
-
-export type StudentRegistrationInput = {
-  fullName: string;
-  usn: string;
-  personalEmail: string;
-  collegeEmail: string;
-  phone: string;
-  department: string;
-  degree: string;
-  batch: string;
-  semester: string;
-  password: string;
-  confirmPassword: string;
-};
+export {
+  validateStudentRegistration,
+  type StudentRegistrationInput,
+  type StudentVerificationChannel,
+} from '../domain/studentRegistration';
 
 export type StudentRegistrationProfile = {
   id: string;
   fullName: string;
   usn: string;
   personalEmail: string;
-  collegeEmail: string | null;
+  collegeEmail: string;
   phone: string;
   department: string;
   degree: string;
@@ -45,54 +39,6 @@ type PendingRegistration = {
 const OTP_LIFETIME_MS = 5 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_OTP_RESENDS = 3;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const USN_PATTERN = /^[A-Z0-9]{8,12}$/;
-const PHONE_PATTERN = /^\+?[1-9]\d{9,14}$/;
-const DEPARTMENT_CODES = new Set<string>(DEPARTMENTS.map(({ code }) => code));
-
-export function validateStudentRegistration(
-  input: StudentRegistrationInput,
-): Partial<Record<keyof StudentRegistrationInput, string>> {
-  const errors: Partial<Record<keyof StudentRegistrationInput, string>> = {};
-  const semester = Number(input.semester);
-  const batch = Number(input.batch);
-  const normalizedUsn = input.usn.trim().toUpperCase();
-
-  if (!input.fullName.trim()) errors.fullName = 'Enter your full name.';
-  if (!USN_PATTERN.test(normalizedUsn)) {
-    errors.usn = 'Enter a valid USN using 8–12 letters or numbers.';
-  }
-  if (!EMAIL_PATTERN.test(input.personalEmail.trim())) {
-    errors.personalEmail = 'Enter a valid personal email address.';
-  }
-  if (input.collegeEmail.trim() && !EMAIL_PATTERN.test(input.collegeEmail.trim())) {
-    errors.collegeEmail = 'Enter a valid college email address.';
-  }
-  if (semester >= 5 && !input.collegeEmail.trim()) {
-    errors.collegeEmail = 'College email is required from semester five onward.';
-  }
-  if (!PHONE_PATTERN.test(input.phone.replace(/[\s()-]/g, ''))) {
-    errors.phone = 'Enter a valid phone number, including country code if needed.';
-  }
-  if (!DEPARTMENT_CODES.has(input.department)) {
-    errors.department = 'Select a supported department.';
-  }
-  if (!input.degree.trim()) errors.degree = 'Enter your degree.';
-  if (!Number.isInteger(batch) || batch < 2000 || batch > 2100) {
-    errors.batch = 'Enter a valid batch year.';
-  }
-  if (!Number.isInteger(semester) || semester < 1 || semester > 8) {
-    errors.semester = 'Semester must be between 1 and 8.';
-  }
-  if (input.password.length < 12 || !/[A-Za-z]/.test(input.password) || !/\d/.test(input.password)) {
-    errors.password = 'Use at least 12 characters with a letter and a number.';
-  }
-  if (input.password !== input.confirmPassword) {
-    errors.confirmPassword = 'Passwords do not match.';
-  }
-  return errors;
-}
-
 export class MockStudentOnboardingService {
   private readonly pending = new Map<string, PendingRegistration>();
   private readonly completed: StudentRegistrationProfile[] = [];
@@ -115,22 +61,21 @@ export class MockStudentOnboardingService {
 
     const usn = input.usn.trim().toUpperCase();
     const personalEmail = input.personalEmail.trim().toLowerCase();
-    const collegeEmail = input.collegeEmail.trim().toLowerCase() || null;
+    const collegeEmail = input.collegeEmail.trim().toLowerCase();
     const duplicates = this.completed.some((record) =>
       record.usn === usn ||
       record.personalEmail === personalEmail ||
-      (collegeEmail !== null && record.collegeEmail === collegeEmail),
+      record.collegeEmail === collegeEmail,
     ) || [...this.pending.values()].some(({ profile }) =>
       profile.usn === usn ||
       profile.personalEmail === personalEmail ||
-      (collegeEmail !== null && profile.collegeEmail === collegeEmail),
+      profile.collegeEmail === collegeEmail,
     );
     if (duplicates) {
       throw new Error('A registration request already exists for this USN or email.');
     }
 
-    const channels: StudentVerificationChannel[] = ['phone', 'personal_email'];
-    if (collegeEmail) channels.push('college_email');
+    const channels: StudentVerificationChannel[] = ['phone', 'college_email'];
     const profile = {
       fullName: input.fullName.trim(),
       usn,
@@ -143,7 +88,6 @@ export class MockStudentOnboardingService {
       semester: Number(input.semester),
       verification: {
         phone: false,
-        personal_email: false,
         college_email: false,
       },
     };

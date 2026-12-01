@@ -109,6 +109,34 @@ function requireRoles(...roles: Role[]): RequestHandler {
   };
 }
 
+function requireVerifiedStudentProfile(pool: Pool): RequestHandler {
+  return (request, _response, next) => {
+    const user = (request as AuthenticatedRequest).authUser;
+    if (!user) {
+      next(new AuthError(401, 'invalid_session', 'Your session has expired. Sign in again.'));
+      return;
+    }
+    pool.query<{ verification_status: string }>(
+      'SELECT verification_status FROM student_profiles WHERE user_id = $1',
+      [user.id],
+    ).then((result) => {
+      if (!result.rows[0]) {
+        next(new AuthError(404, 'profile_not_found', 'Student profile has not been provisioned.'));
+        return;
+      }
+      if (result.rows[0].verification_status !== 'verified') {
+        next(new AuthError(
+          403,
+          'profile_verification_required',
+          'Your profile must be verified by your FPC before using placement workflows.',
+        ));
+        return;
+      }
+      next();
+    }, next);
+  };
+}
+
 function validateAnswers(
   questions: Array<{
     id: string;
@@ -170,6 +198,7 @@ function audit(
 
 export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
   const router = Router();
+  const verifiedStudentProfile = requireVerifiedStudentProfile(pool);
 
   router.use((request, _response, next) => {
     auth.authenticate(bearerToken(request)).then(
@@ -359,7 +388,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.status(201).json({ request: result.rows[0] });
   }));
 
-  router.get('/student/resumes', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/resumes', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT id, title, created_at, updated_at
        FROM student_resumes WHERE user_id = $1
@@ -369,7 +398,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ resumes: result.rows });
   }));
 
-  router.post('/student/resumes', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.post('/student/resumes', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const body = z.object({ title: z.string().trim().min(1).max(120).default('Placement Resume') }).strict().safeParse(request.body);
     if (!body.success) {
       throw new AuthError(400, 'invalid_resume', 'Provide a resume title of at most 120 characters.');
@@ -413,7 +442,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.status(201).json({ resume: result.rows[0] });
   }));
 
-  router.get('/student/resumes/:resumeId', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/resumes/:resumeId', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT id, title, content, created_at, updated_at
        FROM student_resumes
@@ -426,7 +455,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ resume: result.rows[0] });
   }));
 
-  router.get('/student/drives', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/drives', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const profile = await pool.query<{
       department_code: string;
       cgpa: string;
@@ -493,7 +522,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ drives });
   }));
 
-  router.get('/student/registrations', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/registrations', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT registration.id, registration.status, registration.answers,
               registration.application_locked, registration.registered_at,
@@ -509,7 +538,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ registrations: result.rows });
   }));
 
-  router.post('/student/drives/:driveId/registrations', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.post('/student/drives/:driveId/registrations', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const body = z.object({ answers: z.record(z.string(), z.unknown()).default({}) }).strict().safeParse(request.body);
     if (!body.success) {
       throw new AuthError(400, 'invalid_answers', 'Provide application answers in a valid object.');
@@ -1141,7 +1170,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ notification: result.rows[0] });
   }));
 
-  router.post('/student/opt-outs', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.post('/student/opt-outs', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const body = z.object({ reason: z.string().trim().min(1).max(2000) }).strict().safeParse(request.body);
     if (!body.success) {
       throw new AuthError(400, 'invalid_opt_out', 'Provide a reason of at most 2000 characters.');
@@ -1156,7 +1185,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.status(201).json({ optOut: result.rows[0] });
   }));
 
-  router.get('/student/opt-outs', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/opt-outs', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT id, reason, status, created_at FROM placement_opt_outs
        WHERE user_id = $1 ORDER BY created_at DESC`,
@@ -1165,7 +1194,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ optOuts: result.rows });
   }));
 
-  router.post('/student/off-campus-offers', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.post('/student/off-campus-offers', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const body = z.object({
       companyName: z.string().trim().min(1).max(200),
       roleTitle: z.string().trim().min(1).max(200),
@@ -1191,7 +1220,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.status(201).json({ offer: result.rows[0] });
   }));
 
-  router.get('/student/off-campus-offers', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/off-campus-offers', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT id, company_name, role_title, package_lpa, offer_date, status, created_at
        FROM off_campus_offers WHERE user_id = $1 ORDER BY created_at DESC`,
@@ -1200,7 +1229,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ offers: result.rows });
   }));
 
-  router.get('/student/bonds', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.get('/student/bonds', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const result = await pool.query(
       `SELECT bond.id, bond.drive_id, bond.terms, bond.duration_months,
               company.name AS company_name, drive.title AS drive_title,
@@ -1218,7 +1247,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     response.json({ bonds: result.rows });
   }));
 
-  router.post('/student/bonds/:bondId/acceptance', requireRoles('student'), asyncRoute(async (request, response) => {
+  router.post('/student/bonds/:bondId/acceptance', requireRoles('student'), verifiedStudentProfile, asyncRoute(async (request, response) => {
     const body = z.object({ accepted: z.literal(true) }).strict().safeParse(request.body);
     if (!body.success) {
       throw new AuthError(400, 'acceptance_required', 'Explicit acceptance is required.');

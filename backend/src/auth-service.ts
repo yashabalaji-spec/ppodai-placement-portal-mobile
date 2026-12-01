@@ -41,6 +41,7 @@ type UserRecord = {
   department_code: string | null;
   is_active: boolean;
   email_verified_at: Date | null;
+  phone_verified_at: Date | null;
 };
 
 export type AuthUser = {
@@ -123,7 +124,8 @@ export class AuthService {
   }): Promise<SessionTokens> {
     const result = await this.pool.query<UserRecord>(
       `SELECT id, identifier, email, display_name, password_hash,
-              role_code, department_code, is_active, email_verified_at
+              role_code, department_code, is_active, email_verified_at,
+              phone_verified_at
        FROM mobile_users
        WHERE identifier_normalized = $1`,
       [normalizedIdentifier(input.identifier)],
@@ -145,6 +147,8 @@ export class AuthService {
       !user ||
       !user.is_active ||
       !validPassword ||
+      (user.role_code === 'student' &&
+        (!user.email_verified_at || !user.phone_verified_at)) ||
       !matchesProvisionedRoleAndDepartment(
         user.role_code,
         user.department_code,
@@ -181,10 +185,14 @@ export class AuthService {
         `SELECT s.id AS session_id, s.refresh_token_hash, s.remember_me,
                 s.revoked_at, s.expires_at, u.id, u.identifier, u.email,
                 u.display_name, u.password_hash, u.role_code,
-                u.department_code, u.is_active, u.email_verified_at
+                u.department_code, u.is_active, u.email_verified_at,
+                u.phone_verified_at
          FROM auth_sessions AS s
          JOIN mobile_users AS u ON u.id = s.user_id
          WHERE s.id = $1 AND s.expires_at > NOW()
+           AND (u.role_code <> 'student' OR (
+             u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL
+           ))
          FOR UPDATE OF s`,
         [parsed.sessionId],
       );
@@ -290,11 +298,15 @@ export class AuthService {
     }
     const result = await this.pool.query<UserRecord>(
       `SELECT u.id, u.identifier, u.email, u.display_name, u.password_hash,
-              u.role_code, u.department_code, u.is_active, u.email_verified_at
+              u.role_code, u.department_code, u.is_active, u.email_verified_at,
+              u.phone_verified_at
        FROM auth_sessions AS s
        JOIN mobile_users AS u ON u.id = s.user_id
        WHERE s.id = $1 AND u.id = $2 AND s.revoked_at IS NULL
-         AND s.expires_at > NOW() AND u.is_active = TRUE`,
+         AND s.expires_at > NOW() AND u.is_active = TRUE
+         AND (u.role_code <> 'student' OR (
+           u.email_verified_at IS NOT NULL AND u.phone_verified_at IS NOT NULL
+         ))`,
       [payload.sid, payload.sub],
     );
     const user = result.rows[0];

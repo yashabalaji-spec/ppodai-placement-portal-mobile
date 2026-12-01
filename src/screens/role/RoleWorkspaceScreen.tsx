@@ -273,28 +273,6 @@ function AuthenticatedRoleWorkspace({
                 : [];
           });
 
-          const submitMockAttendanceScan = () => runAction(async () => {
-            if (!selectedAttendanceDrive || !barcodeValue.trim()) {
-              throw new Error('Choose a mock drive and enter a barcode identifier.');
-            }
-            await placementApi.scanMockAttendance(accessToken, selectedAttendanceDrive, barcodeValue);
-            setBarcodeValue('');
-            await loadSection('attendance');
-          });
-
-          const correctMockAttendance = (
-            recordId: string,
-            status: 'yes' | 'no',
-          ) => runAction(async () => {
-            await placementApi.correctMockAttendance(
-              accessToken,
-              recordId,
-              status,
-              attendanceCorrectionReason,
-            );
-            setAttendanceCorrectionReason('');
-            await loadSection('attendance');
-          });
           setTechnicalSkills(skills.join(', '));
           const firstProject = result.profile.portfolio_entries.find((entry) => entry.type === 'project');
           setProjectName(String(firstProject?.data.name ?? ''));
@@ -629,6 +607,29 @@ function AuthenticatedRoleWorkspace({
     setMockHrCandidates((current) => current.map((candidate) =>
       candidate.id === candidateId ? result.candidate : candidate,
     ));
+  });
+
+  const submitMockAttendanceScan = () => runAction(async () => {
+    if (!selectedAttendanceDrive || !barcodeValue.trim()) {
+      throw new Error('Choose a mock drive and enter a barcode identifier.');
+    }
+    await placementApi.scanMockAttendance(accessToken, selectedAttendanceDrive, barcodeValue);
+    setBarcodeValue('');
+    await loadSection('attendance');
+  });
+
+  const correctMockAttendance = (
+    recordId: string,
+    status: 'yes' | 'no',
+  ) => runAction(async () => {
+    await placementApi.correctMockAttendance(
+      accessToken,
+      recordId,
+      status,
+      attendanceCorrectionReason,
+    );
+    setAttendanceCorrectionReason('');
+    await loadSection('attendance');
   });
 
   const menusBySection = useMemo(

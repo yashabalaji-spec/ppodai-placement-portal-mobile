@@ -5,6 +5,9 @@ export type AppConfig = {
   jwtSecret: Uint8Array;
   resetOtpHmacKey: Buffer;
   resetOtpEncryptionKey: Buffer;
+  smsOtpProvider: 'msg91' | 'mock';
+  msg91AuthKey?: string;
+  msg91OtpTemplateId?: string;
   smtp: {
     host: string;
     port: number;
@@ -68,6 +71,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('PORT must be a valid TCP port.');
   }
 
+  const smsOtpProvider = env.SMS_OTP_PROVIDER?.trim() || (production ? 'msg91' : 'mock');
+  if (smsOtpProvider !== 'msg91' && smsOtpProvider !== 'mock') {
+    throw new Error('SMS_OTP_PROVIDER must be msg91 or mock.');
+  }
+  if (production && smsOtpProvider !== 'msg91') {
+    throw new Error('Production requires the MSG91 OTP provider.');
+  }
+  const msg91AuthKey = env.MSG91_AUTH_KEY?.trim();
+  const msg91OtpTemplateId = env.MSG91_OTP_TEMPLATE_ID?.trim();
+  if (smsOtpProvider === 'msg91' && (!msg91AuthKey || !msg91OtpTemplateId)) {
+    throw new Error('MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID are required for MSG91 OTP delivery.');
+  }
+
   return {
     port,
     databaseUrl,
@@ -75,6 +91,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtSecret: new TextEncoder().encode(jwtSecretText),
     resetOtpHmacKey: decodeKey(env, 'RESET_OTP_HMAC_KEY'),
     resetOtpEncryptionKey: decodeKey(env, 'RESET_OTP_ENCRYPTION_KEY'),
+    smsOtpProvider,
+    ...(smsOtpProvider === 'msg91'
+      ? { msg91AuthKey, msg91OtpTemplateId }
+      : {}),
     smtp: {
       host: required(env, 'SMTP_HOST'),
       port: smtpPort,
