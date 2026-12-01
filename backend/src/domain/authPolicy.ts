@@ -76,6 +76,14 @@ export function matchesProvisionedRoleAndDepartment(
   );
 }
 
+export function hasRequiredStudentContactVerification(
+  role: Role,
+  emailVerifiedAt: Date | null,
+  phoneVerifiedAt: Date | null,
+): boolean {
+  return role !== 'student' || Boolean(emailVerifiedAt && phoneVerifiedAt);
+}
+
 export function isRole(value: string): value is Role {
   return ROLES.includes(value as Role);
 }

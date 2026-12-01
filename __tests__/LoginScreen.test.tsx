@@ -16,6 +16,10 @@ jest.mock('../src/services/authApi', () => ({
   authApi: {
     requestPasswordReset: jest.fn(),
     completePasswordReset: jest.fn(),
+    startStudentRegistration: jest.fn(),
+    verifyStudentRegistrationEmail: jest.fn(),
+    verifyStudentRegistrationPhone: jest.fn(),
+    resendStudentRegistrationCode: jest.fn(),
   },
 }));
 
@@ -23,6 +27,10 @@ const mockUseAuth = jest.requireMock('../src/contexts/AuthContext').useAuth as j
 const mockAuthApi = jest.requireMock('../src/services/authApi').authApi as {
   requestPasswordReset: jest.Mock;
   completePasswordReset: jest.Mock;
+  startStudentRegistration: jest.Mock;
+  verifyStudentRegistrationEmail: jest.Mock;
+  verifyStudentRegistrationPhone: jest.Mock;
+  resendStudentRegistrationCode: jest.Mock;
 };
 mockUseAuth.mockImplementation(() => ({
   signIn: mockSignIn,
@@ -54,6 +62,15 @@ describe('website-matched native login', () => {
     });
     mockAuthApi.completePasswordReset.mockReset();
     mockAuthApi.completePasswordReset.mockResolvedValue(undefined);
+    mockAuthApi.startStudentRegistration.mockReset();
+    mockAuthApi.startStudentRegistration.mockResolvedValue({
+      registrationId: '4a8607e1-2db1-4320-bc9f-655933a7ac01',
+      emailSent: true,
+      phoneSent: true,
+    });
+    mockAuthApi.verifyStudentRegistrationEmail.mockReset();
+    mockAuthApi.verifyStudentRegistrationPhone.mockReset();
+    mockAuthApi.resendStudentRegistrationCode.mockReset();
   });
 
   test('shows all four portal modes and submits the actual selected credentials', async () => {
@@ -189,7 +206,7 @@ describe('website-matched native login', () => {
     ).toBe(false);
   });
 
-  test('opens the clearly labelled mock student registration workflow', async () => {
+  test('starts server-backed student registration with both contact verification channels', async () => {
     let renderer: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = ReactTestRenderer.create(<LoginScreen />);
@@ -199,7 +216,57 @@ describe('website-matched native login', () => {
       root.findByProps({ accessibilityLabel: 'Create a student account' }).props.onPress();
     });
     expect(hasText(root, 'Student account registration')).toBe(true);
-    expect(hasText(root, 'Development mock workflow · no account login is created')).toBe(true);
-    expect(root.findByProps({ accessibilityLabel: 'Student name *' })).toBeTruthy();
+    for (const field of [
+      'Student name *',
+      'USN *',
+      'Personal email *',
+      'College email *',
+      'Phone number *',
+      'Degree *',
+      'Batch year *',
+      'Semester *',
+      'Password *',
+      'Confirm password *',
+    ]) {
+      expect(root.findAllByProps({ accessibilityLabel: field }).length).toBeGreaterThan(0);
+    }
+
+    const values: Record<string, string> = {
+      'Student name *': 'Test Student',
+      'USN *': '1GA23CS001',
+      'Personal email *': 'student@example.com',
+      'College email *': 'student@college.edu',
+      'Phone number *': '+919876543210',
+      'Degree *': 'BE',
+      'Batch year *': '2027',
+      'Semester *': '6',
+      'Password *': 'secure-passphrase-1',
+      'Confirm password *': 'secure-passphrase-1',
+    };
+    for (const [label, value] of Object.entries(values)) {
+      const field = root.findAllByProps({ accessibilityLabel: label }).slice(-1)[0];
+      act(() => field.props.onChangeText(value));
+    }
+    await act(async () => {
+      pressButton(root, 'Create account and send verification codes');
+      await Promise.resolve();
+    });
+
+    expect(mockAuthApi.startStudentRegistration).toHaveBeenCalledWith({
+      fullName: 'Test Student',
+      usn: '1GA23CS001',
+      personalEmail: 'student@example.com',
+      collegeEmail: 'student@college.edu',
+      phone: '+919876543210',
+      department: 'CSE',
+      degree: 'BE',
+      batch: '2027',
+      semester: '6',
+      password: 'secure-passphrase-1',
+      confirmPassword: 'secure-passphrase-1',
+    });
+    expect(hasText(root, 'Verify your college email and phone')).toBe(true);
+    expect(root.findByProps({ accessibilityLabel: 'College email OTP' })).toBeTruthy();
+    expect(root.findByProps({ accessibilityLabel: 'Phone number OTP' })).toBeTruthy();
   });
 });

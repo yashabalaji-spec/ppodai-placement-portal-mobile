@@ -22,8 +22,16 @@ export function hashResetCode(
   code: string,
   hmacKey: Buffer,
 ): string {
+  return hashOtp(userId, code, hmacKey);
+}
+
+export function hashOtp(
+  context: string,
+  code: string,
+  hmacKey: Buffer,
+): string {
   return createHmac('sha256', hmacKey)
-    .update(`${userId}:${code}`)
+    .update(`${context}:${code}`)
     .digest('hex');
 }
 
@@ -33,8 +41,17 @@ export function matchesResetCode(
   code: string,
   hmacKey: Buffer,
 ): boolean {
+  return matchesOtp(expectedHash, userId, code, hmacKey);
+}
+
+export function matchesOtp(
+  expectedHash: string,
+  context: string,
+  code: string,
+  hmacKey: Buffer,
+): boolean {
   const expected = Buffer.from(expectedHash, 'hex');
-  const actual = Buffer.from(hashResetCode(userId, code, hmacKey), 'hex');
+  const actual = Buffer.from(hashOtp(context, code, hmacKey), 'hex');
   return (
     expected.length === actual.length && timingSafeEqual(expected, actual)
   );

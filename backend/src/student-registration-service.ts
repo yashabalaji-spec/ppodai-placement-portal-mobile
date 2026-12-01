@@ -1,12 +1,13 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { AuthError } from './auth-service.js';
 import {
   createResetCode,
-  hashResetCode,
-  matchesResetCode,
+  hashOtp,
+  matchesOtp,
 } from './domain/otp.js';
 import { hashPassword } from './domain/password.js';
+import { isAllowedCollegeEmail } from './domain/studentRegistrationPolicy.js';
 import type { SmsOtpProvider } from './domain/smsOtpProvider.js';
 
 const EMAIL_OTP_LIFETIME_MINUTES = 10;
@@ -15,6 +16,7 @@ const REGISTRATION_LIFETIME_MINUTES = 30;
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_RESENDS = 3;
 const MAX_VERIFICATION_ATTEMPTS = 5;
+const MAX_DESTINATION_SENDS_PER_HOUR = 5;
 
 export type StudentRegistrationInput = {
   fullName: string;
@@ -95,6 +97,7 @@ export class StudentRegistrationService {
     private readonly pool: Pool,
     private readonly smsProvider: SmsOtpProvider,
     private readonly otpHmacKey: Buffer,
+    private readonly studentCollegeEmailDomains: readonly string[],
     private readonly sendCollegeEmailOtp: CollegeEmailOtpSender,
     private readonly now: () => number = Date.now,
   ) {}
@@ -103,11 +106,18 @@ export class StudentRegistrationService {
     const id = randomUUID();
     const identifier = input.usn.trim().toUpperCase();
     const collegeEmail = input.collegeEmail.trim().toLowerCase();
+    if (!isAllowedCollegeEmail(collegeEmail, this.studentCollegeEmailDomains)) {
+      throw new AuthError(
+        400,
+        'college_email_domain_not_allowed',
+        'Use an approved college email address.',
+      );
+    }
     const personalEmail = input.personalEmail.trim().toLowerCase();
     const phone = normalizedPhone(input.phone);
     const emailOtp = createResetCode();
     const passwordHash = await hashPassword(input.password);
-    const emailCodeHmac = hashResetCode(id, emailOtp, this.otpHmacKey);
+    const emailCodeHmac = hashOtp(id, emailOtp, this.otpHmacKey);
 
     const client = await this.pool.connect();
     try {
@@ -183,8 +193,8 @@ export class StudentRegistrationService {
     }
 
     const [emailResult, phoneResult] = await Promise.allSettled([
-      this.sendCollegeEmailOtp(collegeEmail, emailOtp),
-      this.smsProvider.sendOtp(phone),
+      this.sendEmailOtp(collegeEmail, emailOtp),
+      this.sendPhoneOtp(phone, false),
     ]);
     const emailSent = emailResult.status === 'fulfilled';
     const phoneSent = phoneResult.status === 'fulfilled';
@@ -251,7 +261,7 @@ export class StudentRegistrationService {
         committed = true;
         throw new AuthError(429, 'verification_attempts_exceeded', 'Too many verification attempts. Start again.');
       }
-      const matches = matchesResetCode(
+      const matches = matchesOtp(
         registration.email_code_hmac,
         registrationId,
         suppliedOtp,
@@ -385,6 +395,14 @@ export class StudentRegistrationService {
     try {
       matches = await this.smsProvider.verifyOtp(registration.phone, suppliedOtp);
     } catch {
+      await this.pool.query(
+        `UPDATE student_registration_requests
+         SET phone_verification_attempts = GREATEST(phone_verification_attempts - 1, 0),
+             updated_at = NOW()
+         WHERE id = $1 AND phone_verified_at IS NULL
+           AND request_expires_at > NOW()`,
+        [registrationId],
+      );
       throw new AuthError(
         503,
         'sms_provider_unavailable',
@@ -392,6 +410,17 @@ export class StudentRegistrationService {
       );
     }
     if (!matches) {
+      if (registration.phone_verification_attempts + 1 >= MAX_VERIFICATION_ATTEMPTS) {
+        await this.pool.query(
+          'DELETE FROM student_registration_requests WHERE id = $1',
+          [registrationId],
+        );
+        throw new AuthError(
+          429,
+          'verification_attempts_exceeded',
+          'Too many verification attempts. Start again.',
+        );
+      }
       throw new AuthError(400, 'invalid_verification_code', 'The phone verification code is invalid.');
     }
     await this.pool.query(
@@ -441,7 +470,7 @@ export class StudentRegistrationService {
            WHERE id = $1`,
           [
             registrationId,
-            hashResetCode(registrationId, emailOtp, this.otpHmacKey),
+            hashOtp(registrationId, emailOtp, this.otpHmacKey),
             EMAIL_OTP_LIFETIME_MINUTES,
           ],
         );
@@ -469,13 +498,9 @@ export class StudentRegistrationService {
 
     try {
       if (channel === 'email' && emailOtp) {
-        await this.sendCollegeEmailOtp(registration.college_email, emailOtp);
+        await this.sendEmailOtp(registration.college_email, emailOtp);
       } else if (channel === 'phone') {
-        if (resendPhone) {
-          await this.smsProvider.resendOtp(registration.phone);
-        } else {
-          await this.smsProvider.sendOtp(registration.phone);
-        }
+        await this.sendPhoneOtp(registration.phone, resendPhone);
       }
     } catch {
       if (channel === 'email') {
@@ -487,6 +512,21 @@ export class StudentRegistrationService {
                updated_at = NOW()
            WHERE id = $1`,
           [registrationId],
+        );
+      } else {
+        await this.pool.query(
+          `UPDATE student_registration_requests
+           SET phone_sent_at = $2, phone_otp_expires_at = $3,
+               phone_resend_count = $4, updated_at = NOW()
+           WHERE id = $1 AND phone_resend_count = $5
+             AND phone_verified_at IS NULL`,
+          [
+            registrationId,
+            registration.phone_sent_at,
+            registration.phone_otp_expires_at,
+            registration.phone_resend_count,
+            registration.phone_resend_count + 1,
+          ],
         );
       }
       throw new AuthError(
@@ -506,6 +546,68 @@ export class StudentRegistrationService {
     }
     if (sentAt && this.now() - sentAt.getTime() < RESEND_COOLDOWN_SECONDS * 1000) {
       throw new AuthError(429, 'resend_cooldown', 'Wait before requesting another verification code.');
+    }
+  }
+
+  private async sendEmailOtp(email: string, otp: string): Promise<void> {
+    await this.reserveDelivery('email', email);
+    await this.sendCollegeEmailOtp(email, otp);
+  }
+
+  private async sendPhoneOtp(phone: string, resend: boolean): Promise<void> {
+    await this.reserveDelivery('phone', phone);
+    if (resend) {
+      await this.smsProvider.resendOtp(phone);
+    } else {
+      await this.smsProvider.sendOtp(phone);
+    }
+  }
+
+  private async reserveDelivery(
+    channel: 'email' | 'phone',
+    destination: string,
+  ): Promise<void> {
+    const destinationHmac = createHmac('sha256', this.otpHmacKey)
+      .update(`${channel}:${destination.toLowerCase()}`)
+      .digest('hex');
+    const result = await this.pool.query(
+      `INSERT INTO student_registration_delivery_limits (
+         channel, destination_hmac, window_started_at, last_sent_at, send_count
+       )
+       VALUES ($1, $2, NOW(), NOW(), 1)
+       ON CONFLICT (channel, destination_hmac) DO UPDATE
+       SET window_started_at = CASE
+             WHEN student_registration_delivery_limits.window_started_at
+               <= NOW() - INTERVAL '1 hour' THEN NOW()
+             ELSE student_registration_delivery_limits.window_started_at
+           END,
+           send_count = CASE
+             WHEN student_registration_delivery_limits.window_started_at
+               <= NOW() - INTERVAL '1 hour' THEN 1
+             ELSE student_registration_delivery_limits.send_count + 1
+           END,
+           last_sent_at = NOW()
+       WHERE (
+           student_registration_delivery_limits.window_started_at
+             <= NOW() - INTERVAL '1 hour'
+           OR student_registration_delivery_limits.send_count < $3
+         )
+         AND student_registration_delivery_limits.last_sent_at
+           <= NOW() - ($4 * INTERVAL '1 second')
+       RETURNING send_count`,
+      [
+        channel,
+        destinationHmac,
+        MAX_DESTINATION_SENDS_PER_HOUR,
+        RESEND_COOLDOWN_SECONDS,
+      ],
+    );
+    if (result.rows.length === 0) {
+      throw new AuthError(
+        429,
+        'delivery_rate_limited',
+        'Too many verification code requests. Wait before trying again.',
+      );
     }
   }
 

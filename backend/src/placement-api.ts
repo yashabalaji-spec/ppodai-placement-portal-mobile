@@ -8,6 +8,7 @@ import {
   canReviewProfileCorrection,
   isEligibleForDrive,
   isRegistrationOpen,
+  isStudentProfileVerified,
   reminderOffsetsForCount,
 } from './domain/placementPolicy.js';
 import { createXlsxWorkbook } from './domain/xlsx.js';
@@ -124,7 +125,7 @@ function requireVerifiedStudentProfile(pool: Pool): RequestHandler {
         next(new AuthError(404, 'profile_not_found', 'Student profile has not been provisioned.'));
         return;
       }
-      if (result.rows[0].verification_status !== 'verified') {
+      if (!isStudentProfileVerified(result.rows[0].verification_status)) {
         next(new AuthError(
           403,
           'profile_verification_required',

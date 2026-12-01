@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS student_registration_requests (
     college_email_normalized = LOWER(BTRIM(college_email))
   ),
   CONSTRAINT student_registration_phone_e164 CHECK (
-    phone ~ '^\\+[1-9][0-9]{9,14}$'
+    phone ~ '^\+[1-9][0-9]{9,14}$'
   )
 );
 
@@ -54,5 +54,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS student_registration_pending_email_unique
 
 CREATE INDEX IF NOT EXISTS student_registration_expiry_idx
   ON student_registration_requests (request_expires_at);
+
+CREATE TABLE IF NOT EXISTS student_registration_delivery_limits (
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'phone')),
+  destination_hmac CHAR(64) NOT NULL,
+  window_started_at TIMESTAMPTZ NOT NULL,
+  last_sent_at TIMESTAMPTZ NOT NULL,
+  send_count SMALLINT NOT NULL CHECK (send_count BETWEEN 1 AND 5),
+  PRIMARY KEY (channel, destination_hmac)
+);
+
+CREATE INDEX IF NOT EXISTS student_registration_delivery_limits_last_sent_idx
+  ON student_registration_delivery_limits (last_sent_at);
 
 COMMIT;

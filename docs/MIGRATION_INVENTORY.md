@@ -6,6 +6,16 @@ This is a static-source migration plan, not a production database inspection. Th
 
 The website's schema and migrations describe the provided source tree only; they do not prove that the live database has the same schema. Reconcile any future migration plan with the database owner before implementation. Never apply the website migrations to a new mobile database.
 
+## Independent mobile migration sequence
+
+These are mobile-backend migration files, not website migrations. Apply them only in order and only to a separately provisioned mobile database after review; they have not been applied or deployed.
+
+| Mobile migration | Responsibility |
+|---|---|
+| `backend/migrations/001_mobile_auth.sql` | Independent mobile accounts, roles, departments, password/session records and auth foundations. |
+| `backend/migrations/002_mobile_placement_domain.sql` | Mobile placement entities, profile verification state, applications, drives, notifications, delivery ledger and reminder claims. |
+| `backend/migrations/003_student_self_registration.sql` | Pending student signup, email/phone verification state and keyed per-destination delivery limits; no account is created until both contact checks pass. |
+
 ## Existing source inventory and migration disposition
 
 Paths in the first column are relative to the existing website root; destination paths are proposed relative to this mobile repository.

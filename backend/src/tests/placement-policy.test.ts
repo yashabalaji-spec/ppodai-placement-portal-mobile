@@ -6,6 +6,7 @@ import {
   canReviewProfileCorrection,
   isEligibleForDrive,
   isRegistrationOpen,
+  isStudentProfileVerified,
   reminderOffsetsForCount,
 } from '../domain/placementPolicy.js';
 
@@ -64,6 +65,13 @@ test('PCC reminder counts map only to the approved offsets', () => {
   assert.deepEqual(reminderOffsetsForCount(2), [24, 6]);
   assert.deepEqual(reminderOffsetsForCount(3), [24, 6, 2]);
   assert.throws(() => reminderOffsetsForCount(4));
+});
+
+test('restricted student placement workflows require FPC profile verification', () => {
+  assert.equal(isStudentProfileVerified('pending'), false);
+  assert.equal(isStudentProfileVerified('correction_required'), false);
+  assert.equal(isStudentProfileVerified(null), false);
+  assert.equal(isStudentProfileVerified('verified'), true);
 });
 
 test('analytics scopes remain limited to oversight roles', () => {

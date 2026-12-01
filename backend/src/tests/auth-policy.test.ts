@@ -4,6 +4,7 @@ import {
   DEPARTMENTS,
   PLACEMENT_CELL_ROLES,
   ROLES,
+  hasRequiredStudentContactVerification,
   matchesProvisionedRoleAndDepartment,
   resolvePortalRole,
 } from '../domain/authPolicy.js';
@@ -36,4 +37,13 @@ test('requires a HOD-selected department to match the provisioned account', () =
   assert.equal(matchesProvisionedRoleAndDepartment('hod', 'CSE', 'hod', 'CSE'), true);
   assert.equal(matchesProvisionedRoleAndDepartment('hod', 'CSE', 'hod', 'ISE'), false);
   assert.equal(matchesProvisionedRoleAndDepartment('admin', null, 'hod', 'CSE'), false);
+});
+
+test('student accounts require both contact channels to be verified before sign-in', () => {
+  const verifiedAt = new Date('2026-01-01T00:00:00Z');
+
+  assert.equal(hasRequiredStudentContactVerification('student', null, verifiedAt), false);
+  assert.equal(hasRequiredStudentContactVerification('student', verifiedAt, null), false);
+  assert.equal(hasRequiredStudentContactVerification('student', verifiedAt, verifiedAt), true);
+  assert.equal(hasRequiredStudentContactVerification('pcc', null, null), true);
 });

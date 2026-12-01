@@ -26,6 +26,10 @@ export function canReadPlacementAnalytics(role: Role): boolean {
   ].includes(role);
 }
 
+export function isStudentProfileVerified(status: string | null | undefined): boolean {
+  return status === 'verified';
+}
+
 export function isRegistrationOpen(
   status: string,
   registrationOpensAt: Date,

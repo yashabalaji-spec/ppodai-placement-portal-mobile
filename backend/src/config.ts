@@ -5,6 +5,8 @@ export type AppConfig = {
   jwtSecret: Uint8Array;
   resetOtpHmacKey: Buffer;
   resetOtpEncryptionKey: Buffer;
+  studentRegistrationOtpHmacKey: Buffer;
+  studentCollegeEmailDomains: string[];
   smsOtpProvider: 'msg91' | 'mock';
   msg91AuthKey?: string;
   msg91OtpTemplateId?: string;
@@ -42,6 +44,18 @@ function parseBoolean(env: NodeJS.ProcessEnv, name: string): boolean {
     throw new Error(`${name} must be true or false.`);
   }
   return value === 'true';
+}
+
+function parseStudentCollegeEmailDomains(env: NodeJS.ProcessEnv): string[] {
+  const domains = required(env, 'STUDENT_COLLEGE_EMAIL_DOMAINS')
+    .split(',')
+    .map((domain) => domain.trim().toLowerCase())
+    .filter(Boolean);
+  const domainPattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+  if (domains.length === 0 || domains.some((domain) => !domainPattern.test(domain))) {
+    throw new Error('STUDENT_COLLEGE_EMAIL_DOMAINS must contain comma-separated email domains.');
+  }
+  return [...new Set(domains)];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -91,6 +105,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtSecret: new TextEncoder().encode(jwtSecretText),
     resetOtpHmacKey: decodeKey(env, 'RESET_OTP_HMAC_KEY'),
     resetOtpEncryptionKey: decodeKey(env, 'RESET_OTP_ENCRYPTION_KEY'),
+    studentRegistrationOtpHmacKey: decodeKey(env, 'STUDENT_REGISTRATION_OTP_HMAC_KEY'),
+    studentCollegeEmailDomains: parseStudentCollegeEmailDomains(env),
     smsOtpProvider,
     ...(smsOtpProvider === 'msg91'
       ? { msg91AuthKey, msg91OtpTemplateId }

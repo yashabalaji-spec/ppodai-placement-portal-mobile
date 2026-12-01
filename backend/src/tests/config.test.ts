@@ -11,6 +11,8 @@ function validEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
     ACCESS_TOKEN_SECRET: 'test-secret-with-more-than-thirty-two-bytes',
     RESET_OTP_HMAC_KEY: randomBytes(32).toString('base64'),
     RESET_OTP_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
+    STUDENT_REGISTRATION_OTP_HMAC_KEY: randomBytes(32).toString('base64'),
+    STUDENT_COLLEGE_EMAIL_DOMAINS: 'college.edu, students.college.edu',
     SMTP_HOST: 'localhost',
     SMTP_PORT: '1025',
     SMTP_SECURE: 'false',
@@ -50,4 +52,18 @@ test('MSG91 is enabled only with both backend configuration values', () => {
   assert.equal(config.smsOtpProvider, 'msg91');
   assert.equal(config.msg91AuthKey, 'test-auth-key');
   assert.equal(config.msg91OtpTemplateId, 'test-template');
+});
+
+test('college email domains are normalized, deduplicated and validated', () => {
+  const config = loadConfig(validEnvironment({
+    STUDENT_COLLEGE_EMAIL_DOMAINS: 'College.edu, college.edu, students.college.edu',
+  }));
+  assert.deepEqual(config.studentCollegeEmailDomains, [
+    'college.edu',
+    'students.college.edu',
+  ]);
+  assert.throws(
+    () => loadConfig(validEnvironment({ STUDENT_COLLEGE_EMAIL_DOMAINS: 'not a domain' })),
+    /STUDENT_COLLEGE_EMAIL_DOMAINS/,
+  );
 });

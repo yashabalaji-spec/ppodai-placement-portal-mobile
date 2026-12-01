@@ -15,6 +15,7 @@ import {
 } from './domain/otp.js';
 import {
   matchesProvisionedRoleAndDepartment,
+  hasRequiredStudentContactVerification,
   resolvePortalRole,
   type PortalMode,
   type Role,
@@ -147,8 +148,11 @@ export class AuthService {
       !user ||
       !user.is_active ||
       !validPassword ||
-      (user.role_code === 'student' &&
-        (!user.email_verified_at || !user.phone_verified_at)) ||
+      !hasRequiredStudentContactVerification(
+        user.role_code,
+        user.email_verified_at,
+        user.phone_verified_at,
+      ) ||
       !matchesProvisionedRoleAndDepartment(
         user.role_code,
         user.department_code,
