@@ -322,7 +322,6 @@ const styles = StyleSheet.create({
   body: { color: colors.teal, fontSize: 12, lineHeight: 18, marginBottom: 12 },
   warning: { backgroundColor: `${colors.mint}22`, borderRadius: 8, color: colors.navy, fontSize: 12, lineHeight: 18, marginBottom: 12, padding: 10 },
   verificationCard: { borderColor: `${colors.mint}66`, borderRadius: 10, borderWidth: 1, marginBottom: 12, padding: 12 },
-  mockCode: { color: colors.danger, fontSize: 12, fontWeight: '700', marginBottom: 12 },
   buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   status: { color: colors.teal, fontSize: 13, fontWeight: '700', marginBottom: 10 },
   successTitle: { color: colors.navy, fontSize: 18, fontWeight: '800', marginBottom: 8 },

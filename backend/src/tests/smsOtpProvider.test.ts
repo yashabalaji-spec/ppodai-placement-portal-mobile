@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { URL } from 'node:url';
 import {
   MockSmsOtpProvider,
   Msg91OtpProvider,
@@ -8,14 +9,18 @@ import {
 
 test('MSG91 sends OTP with the server-side auth header and approved template', async () => {
   let observedUrl: URL | undefined;
-  let observedInit: RequestInit | undefined;
+  let observedInit: { method: string; headers: Record<string, string>; body?: string } | undefined;
   const provider = new Msg91OtpProvider(
     'test-auth-key',
     'approved-template',
-    async (input, init) => {
-      observedUrl = new URL(String(input));
-      observedInit = init;
-      return Response.json({ type: 'success' });
+    async (url, init) => {
+      observedUrl = url;
+      observedInit = {
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+      };
+      return { statusCode: 200, body: JSON.stringify({ type: 'success' }) };
     },
   );
 
@@ -27,17 +32,27 @@ test('MSG91 sends OTP with the server-side auth header and approved template', a
   assert.equal(observedUrl?.searchParams.get('mobile'), '919876543210');
   assert.equal(observedUrl?.searchParams.has('authkey'), false);
   assert.equal(observedInit?.method, 'POST');
-  assert.equal(new Headers(observedInit?.headers).get('authkey'), 'test-auth-key');
+  assert.equal(observedInit?.headers.authkey, 'test-auth-key');
 });
 
 test('MSG91 resends the existing OTP and verifies only through the provider', async () => {
-  const requests: Array<{ url: URL; init?: RequestInit }> = [];
+  const requests: Array<{
+    url: URL;
+    init: { method: string; headers: Record<string, string>; body?: string };
+  }> = [];
   const provider = new Msg91OtpProvider(
     'test-auth-key',
     'approved-template',
-    async (input, init) => {
-      requests.push({ url: new URL(String(input)), init });
-      return Response.json({ type: 'success' });
+    async (url, init) => {
+      requests.push({
+        url,
+        init: {
+          method: init.method,
+          headers: init.headers,
+          body: init.body,
+        },
+      });
+      return { statusCode: 200, body: JSON.stringify({ type: 'success' }) };
     },
   );
 
@@ -58,7 +73,7 @@ test('MSG91 failures are safe and never include credentials or OTP values', asyn
   const provider = new Msg91OtpProvider(
     'sensitive-auth-key',
     'approved-template',
-    async () => new Response('provider error', { status: 503 }),
+    async () => ({ statusCode: 503, body: 'provider error' }),
   );
 
   await assert.rejects(
@@ -75,11 +90,10 @@ test('MSG91 request timeouts fail closed with a sanitized provider error', async
   const provider = new Msg91OtpProvider(
     'test-auth-key',
     'approved-template',
-    (_input, init) => new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => {
-        reject(new Error('request aborted'));
-      }, { once: true });
-    }),
+    async (_url, init) => {
+      assert.equal(init.timeoutMs, 1);
+      throw new Error('request timed out');
+    },
     1,
   );
 

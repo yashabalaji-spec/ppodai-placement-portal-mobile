@@ -1,3 +1,6 @@
+import { request as httpsRequest } from 'node:https';
+import { URL } from 'node:url';
+
 export interface SmsOtpProvider {
   sendOtp(phone: string): Promise<void>;
   resendOtp(phone: string): Promise<void>;
@@ -11,7 +14,15 @@ export class SmsOtpProviderError extends Error {
   }
 }
 
-type FetchImplementation = typeof fetch;
+type Msg91HttpRequest = (
+  url: URL,
+  options: {
+    method: 'GET' | 'POST';
+    headers: Record<string, string>;
+    body?: string;
+    timeoutMs: number;
+  },
+) => Promise<{ statusCode: number; body: string }>;
 
 type Msg91Response = {
   type?: unknown;
@@ -19,6 +30,55 @@ type Msg91Response = {
 
 const MSG91_API_BASE_URL = 'https://control.msg91.com/api/v5/otp';
 const DEFAULT_TIMEOUT_MS = 8_000;
+const MAX_RESPONSE_BYTES = 16_384;
+
+function requestOverHttps(
+  url: URL,
+  options: {
+    method: 'GET' | 'POST';
+    headers: Record<string, string>;
+    body?: string;
+    timeoutMs: number;
+  },
+): Promise<{ statusCode: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const request = httpsRequest(
+      url,
+      {
+        method: options.method,
+        headers: options.headers,
+      },
+      (response) => {
+        const chunks: Buffer[] = [];
+        let responseBytes = 0;
+        response.on('data', (chunk: Buffer | string) => {
+          const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          responseBytes += value.length;
+          if (responseBytes > MAX_RESPONSE_BYTES) {
+            request.destroy(new Error('Provider response exceeded size limit.'));
+            return;
+          }
+          chunks.push(value);
+        });
+        response.on('end', () => {
+          resolve({
+            statusCode: response.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+        response.on('error', reject);
+      },
+    );
+    const timeout = setTimeout(
+      () => request.destroy(new Error('Provider request timed out.')),
+      options.timeoutMs,
+    );
+    request.on('close', () => clearTimeout(timeout));
+    request.on('error', reject);
+    if (options.body) request.write(options.body);
+    request.end();
+  });
+}
 
 function normalizeMobile(phone: string): string {
   const normalized = phone.replace(/[\s()-]/g, '');
@@ -41,7 +101,7 @@ export class Msg91OtpProvider implements SmsOtpProvider {
   constructor(
     private readonly authKey: string,
     private readonly templateId: string,
-    private readonly fetchImplementation: FetchImplementation = fetch,
+    private readonly requestImplementation: Msg91HttpRequest = requestOverHttps,
     private readonly timeoutMs = DEFAULT_TIMEOUT_MS,
   ) {
     if (!authKey.trim() || !templateId.trim()) {
@@ -53,6 +113,8 @@ export class Msg91OtpProvider implements SmsOtpProvider {
     await this.request('', {
       template_id: this.templateId,
       mobile: normalizeMobile(phone),
+      otp_length: '6',
+      otp_expiry: '10',
     }, 'POST');
   }
 
@@ -83,27 +145,30 @@ export class Msg91OtpProvider implements SmsOtpProvider {
     Object.entries(parameters).forEach(([key, value]) => {
       url.searchParams.set(key, value);
     });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await this.fetchImplementation(url, {
+      const response = await this.requestImplementation(url, {
         method,
         headers: {
           authkey: this.authKey,
           Accept: 'application/json',
-          ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+          ...(method === 'POST'
+            ? {
+              'Content-Type': 'application/json',
+              'Content-Length': String(Buffer.byteLength('{}')),
+            }
+            : {}),
         },
         ...(method === 'POST' ? { body: JSON.stringify({}) } : {}),
-        signal: controller.signal,
+        timeoutMs: this.timeoutMs,
       });
-      if (!response.ok) {
-        if (isVerification && (response.status === 400 || response.status === 422)) {
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        if (isVerification && (response.statusCode === 400 || response.statusCode === 422)) {
           return false;
         }
         throw new SmsOtpProviderError();
       }
 
-      const payload: unknown = await response.json();
+      const payload: unknown = JSON.parse(response.body);
       if (!isSuccessResponse(payload)) {
         if (isVerification) {
           return false;
@@ -116,8 +181,6 @@ export class Msg91OtpProvider implements SmsOtpProvider {
         throw error;
       }
       throw new SmsOtpProviderError();
-    } finally {
-      clearTimeout(timeout);
     }
   }
 }

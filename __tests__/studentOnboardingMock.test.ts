@@ -19,18 +19,13 @@ const validInput: StudentRegistrationInput = {
 };
 
 describe('mock student onboarding', () => {
-  test('validates student details and requires college email from semester five', () => {
+  test('validates student details and requires college email at every semester', () => {
     expect(validateStudentRegistration(validInput)).toEqual({});
     expect(validateStudentRegistration({
       ...validInput,
       semester: '4',
       collegeEmail: '',
-    }).collegeEmail).toBeUndefined();
-    expect(validateStudentRegistration({
-      ...validInput,
-      semester: '5',
-      collegeEmail: '',
-    }).collegeEmail).toMatch(/required from semester five/);
+    }).collegeEmail).toMatch(/required for verification/);
   });
 
   test('submits only after the configured contact channels are verified and stores no password', () => {
@@ -49,7 +44,6 @@ describe('mock student onboarding', () => {
     expect(profile.status).toBe('pending_backend_provisioning');
     expect(profile.verification).toEqual({
       phone: true,
-      personal_email: true,
       college_email: true,
     });
     expect(profile).not.toHaveProperty('password');
