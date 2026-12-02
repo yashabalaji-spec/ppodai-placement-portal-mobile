@@ -1,0 +1,264 @@
+appId: com.gatppodaimobile
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Welcome back"
+- takeScreenshot: "00-login"
+- startRecording: "ppodai-full-demo"
+
+# Simulated student registration: no account, email, or SMS is created.
+- scrollUntilVisible:
+    element:
+      text: "Try registration demo (no delivery)"
+    direction: DOWN
+- tapOn: "Try registration demo (no delivery)"
+- tapOn: "Fill fictional demo details"
+- scrollUntilVisible:
+    element:
+      text: "Create account and send verification codes"
+    direction: DOWN
+- tapOn: "Create account and send verification codes"
+- assertVisible: "000000"
+- tapOn: "Verify"
+- tapOn: "Verify"
+- assertVisible: "Simulation complete"
+- takeScreenshot: "01-registration-simulation"
+- tapOn: "Done"
+
+# Admin dashboard and placement overview.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Admin demo account"
+- tapOn: "Sign in"
+- assertVisible: "ADMIN WORKSPACE"
+- takeScreenshot: "02-admin-dashboard"
+- tapOn: "Placement overview"
+- assertVisible: "published drives"
+- takeScreenshot: "03-admin-analytics"
+- tapOn: "Manage drives"
+- assertVisible: "Create placement drive"
+- takeScreenshot: "04-admin-drive-management"
+- tapOn: "Sign Out"
+
+# Principal dashboard, analytics, and attendance.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Principal demo account"
+- tapOn: "Sign in"
+- assertVisible: "PRINCIPAL WORKSPACE"
+- takeScreenshot: "05-principal-dashboard"
+- tapOn: "Placement overview"
+- assertVisible: "CSE"
+- takeScreenshot: "06-principal-analytics"
+- tapOn: "Attendance records"
+- assertVisible: "Mock barcode attendance"
+- takeScreenshot: "07-principal-attendance"
+- tapOn: "Sign Out"
+
+# Faculty management dashboard and analytics.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Faculty Management demo account"
+- tapOn: "Sign in"
+- assertVisible: "FACULTY MANAGEMENT WORKSPACE"
+- takeScreenshot: "08-faculty-management-dashboard"
+- tapOn: "Placement overview"
+- assertVisible: "published drives"
+- takeScreenshot: "09-faculty-management-analytics"
+- tapOn: "Sign Out"
+
+# Placement Dean management and analytics.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Placement Dean demo account"
+- tapOn: "Sign in"
+- assertVisible: "PLACEMENT DEAN WORKSPACE"
+- takeScreenshot: "10-placement-dean-dashboard"
+- tapOn: "Placement overview"
+- assertVisible: "CSE"
+- takeScreenshot: "11-placement-dean-analytics"
+- tapOn: "Manage drives"
+- assertVisible: "Create placement drive"
+- tapOn: "Sign Out"
+
+# The student creates a correction request while profile editing is locked.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Student demo account"
+- tapOn: "Sign in"
+- tapOn: "Profile corrections"
+- assertVisible: "Ask your HOD to unlock your profile for correction."
+- scrollUntilVisible:
+    element:
+      text: "Submit correction request"
+    direction: DOWN
+- tapOn: "Submit correction request"
+- assertVisible: "Status: pending"
+- takeScreenshot: "12-student-correction-request"
+- tapOn: "Sign Out"
+
+# HOD review is scoped to CSE. The ISE sample request must not be visible.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use HOD demo account"
+- tapOn: "Sign in"
+- assertVisible: "HOD WORKSPACE"
+- tapOn: "Profile correction requests"
+- assertVisible: "Demo Student Aarav"
+- assertNotVisible: "Demo Student Isha"
+- takeScreenshot: "13-hod-cse-corrections"
+- tapOn: "Refresh data"
+- tapOn: "Approve & unlock"
+- tapOn: "Department attendance"
+- assertVisible: "Demo Student Aarav"
+- assertNotVisible: "Demo Student Isha"
+- takeScreenshot: "14-hod-cse-attendance"
+- tapOn: "Sign Out"
+
+# PCC creates a synthetic company and a drive with a custom question.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use PCC demo account"
+- tapOn: "Sign in"
+- assertVisible: "PCC WORKSPACE"
+- tapOn: "Placement analytics"
+- assertVisible: "published drives"
+- takeScreenshot: "15-pcc-analytics"
+- tapOn: "Manage drives"
+- tapOn: "Set reminder count to 2"
+- tapOn: "Notification audit"
+- assertVisible: "Demo placement notice"
+- takeScreenshot: "16-pcc-notification-audit"
+- tapOn: "Manage drives"
+- scrollUntilVisible:
+    element:
+      text: "Publish drive"
+    direction: DOWN
+- tapOn: "Publish drive"
+- assertVisible: "Bluebird Demo Works"
+- takeScreenshot: "17-pcc-drive-created"
+- tapOn: "Attendance check-in"
+- tapOn: "Scan / mark attended"
+- assertVisible: "Attendance: YES"
+- takeScreenshot: "18-pcc-attendance-scan"
+- tapOn: "Sign Out"
+
+# FPC verification unlocks the sample student placement profile.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use FPC demo account"
+- tapOn: "Sign in"
+- assertVisible: "FPC WORKSPACE"
+- tapOn: "Student verification"
+- assertVisible: "Demo Student Aarav"
+- takeScreenshot: "19-fpc-pending-verification"
+- tapOn: "Verify"
+- assertVisible: "verified"
+- takeScreenshot: "20-fpc-verified"
+- tapOn: "Sign Out"
+
+# SPC publishes a local-only department notice.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use SPC demo account"
+- tapOn: "Sign in"
+- assertVisible: "SPC WORKSPACE"
+- tapOn: "Department notices"
+- scrollUntilVisible:
+    element:
+      text: "Send notice"
+    direction: DOWN
+- tapOn: "Send notice"
+- assertVisible: "Demo-only CSE placement preparation session."
+- takeScreenshot: "21-spc-notice"
+- tapOn: "Sign Out"
+
+# Student profile, drive eligibility, application, resume, offers, and notices.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use Student demo account"
+- tapOn: "Sign in"
+- assertVisible: "STUDENT WORKSPACE"
+- takeScreenshot: "22-student-dashboard"
+- tapOn: "My profile"
+- assertVisible: "Profile editing: Open"
+- scrollUntilVisible:
+    element:
+      text: "Save profile"
+    direction: DOWN
+- tapOn: "Save profile"
+- assertVisible: "Campus Planner Demo"
+- takeScreenshot: "23-student-profile"
+- tapOn: "Eligible drives"
+- assertVisible: "Eligible · Registration open"
+- scrollUntilVisible:
+    element:
+      text: "Register for drive"
+    direction: DOWN
+- tapOn: "Register for drive"
+- assertVisible: "Application: registered"
+- takeScreenshot: "24-student-drive-registration"
+- tapOn: "Applications"
+- assertVisible: "registered"
+- takeScreenshot: "25-student-applications"
+- tapOn: "Resume"
+- tapOn: "Generate resume draft"
+- assertVisible: "Demo Student Aarav"
+- takeScreenshot: "26-student-resume"
+- tapOn: "Profile corrections"
+- assertVisible: "Status: approved"
+- takeScreenshot: "27-student-corrections"
+- tapOn: "Placement opt-out"
+- scrollUntilVisible:
+    element:
+      text: "Submit opt-out form"
+    direction: DOWN
+- tapOn: "Submit opt-out form"
+- assertVisible: "submitted"
+- takeScreenshot: "28-student-opt-out"
+- tapOn: "Off-campus offers"
+- scrollUntilVisible:
+    element:
+      text: "Submit offer"
+    direction: DOWN
+- tapOn: "Submit offer"
+- assertVisible: "Fictional Demo Studio"
+- takeScreenshot: "29-student-off-campus-offer"
+- tapOn: "Bond acceptance"
+- tapOn: "Accept bond terms"
+- assertVisible: "Accepted on"
+- takeScreenshot: "30-student-bond"
+- tapOn: "Notifications"
+- assertVisible: "DEMO MODE"
+- takeScreenshot: "31-student-notifications"
+- tapOn: "Sign Out"
+
+# PCC reviews the newly submitted registration and adjusts reminder tracking.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use PCC demo account"
+- tapOn: "Sign in"
+- tapOn: "Manage drives"
+- tapOn: "View registered students"
+- assertVisible: "1GA99CS001"
+- takeScreenshot: "32-pcc-registered-students"
+- tapOn: "Lock application"
+- tapOn: "Shortlist"
+- takeScreenshot: "33-pcc-application-review"
+- tapOn: "Sign Out"
+
+# HR creates a mock job, evaluates, and advances a synthetic candidate.
+- tapOn: "Open local demo accounts (simulated)"
+- tapOn: "Use HR demo account"
+- tapOn: "Sign in"
+- assertVisible: "HR WORKSPACE"
+- takeScreenshot: "34-hr-dashboard"
+- tapOn: "Candidate review & ATS"
+- assertVisible: "no Gemini or external AI service is called"
+- scrollUntilVisible:
+    element:
+      text: "Create mock job description"
+    direction: DOWN
+- tapOn: "Create mock job description"
+- assertVisible: "Demo QA Associate"
+- tapOn: "Evaluate for Demo QA Associate"
+- assertVisible: "AI-generated: No"
+- takeScreenshot: "35-hr-deterministic-evaluation"
+- tapOn: "Advance to shortlisted"
+- assertVisible: "ATS stage: shortlisted"
+- tapOn: "Screening reports"
+- assertVisible: "Demo rule-based screening summary"
+- takeScreenshot: "36-hr-screening-report"
+- tapOn: "Sign Out"
+
+- stopRecording
+- assertVisible: "Welcome back"

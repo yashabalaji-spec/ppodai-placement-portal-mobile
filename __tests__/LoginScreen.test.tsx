@@ -52,15 +52,19 @@ describe('mobile login and student registration', () => {
     mockAuthApi.resendStudentRegistrationCode.mockReset();
   });
 
-  it('submits the assigned credentials and opens password recovery', async () => {
+  it.each([
+    ['student USN', '1GA23CS001'],
+    ['registered email', 'student@gat.ac.in'],
+    ['staff login ID', 'PCC-CSE'],
+  ])('submits a %s without role selection', async (_kind, identifier) => {
     let renderer: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = renderLogin();
     });
     const root = renderer!.root;
     act(() => {
-      root.findByProps({ accessibilityLabel: 'Login ID or email' })
-        .props.onChangeText('1GA23CS001');
+      root.findByProps({ accessibilityLabel: 'Login ID / USN / Email' })
+        .props.onChangeText(identifier);
       root.findByProps({ accessibilityLabel: 'Password' })
         .props.onChangeText('secure-password');
     });
@@ -69,15 +73,110 @@ describe('mobile login and student registration', () => {
       await Promise.resolve();
     });
     expect(mockSignIn).toHaveBeenCalledWith({
-      identifier: '1GA23CS001',
+      identifier,
       password: 'secure-password',
       rememberMe: false,
     });
+  });
 
+  it('opens password recovery from the login screen', async () => {
+    let renderer: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
-      root.findByProps({ accessibilityLabel: 'Forgot password?' }).props.onPress();
+      renderer = renderLogin();
+    });
+    await act(async () => {
+      renderer!.root.findByProps({ accessibilityLabel: 'Forgot password?' }).props.onPress();
     });
     expect(navigation.navigate).toHaveBeenCalledWith('ForgotPassword');
+  });
+
+  it('validates missing credentials and displays authentication errors', async () => {
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderLogin();
+    });
+    const root = renderer!.root;
+    await act(async () => {
+      root.findByProps({ accessibilityLabel: 'Sign in' }).props.onPress();
+      await Promise.resolve();
+    });
+    expect(mockSignIn).not.toHaveBeenCalled();
+    expect(root.findAllByType(Text).some(item =>
+      item.props.children === 'Enter your login ID or email and password.',
+    )).toBe(true);
+
+    mockSignIn.mockRejectedValueOnce(new Error('Invalid ID or password.'));
+    act(() => {
+      root.findByProps({ accessibilityLabel: 'Login ID / USN / Email' })
+        .props.onChangeText('STAFF-001');
+      root.findByProps({ accessibilityLabel: 'Password' })
+        .props.onChangeText('incorrect-password');
+    });
+    await act(async () => {
+      root.findByProps({ accessibilityLabel: 'Sign in' }).props.onPress();
+      await Promise.resolve();
+    });
+    expect(root.findAllByType(Text).some(item =>
+      item.props.children === 'Invalid ID or password.',
+    )).toBe(true);
+  });
+
+  it('remembers the session choice and supports password visibility', async () => {
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderLogin();
+    });
+    const root = renderer!.root;
+    expect(root.findByProps({ accessibilityLabel: 'Password' }).props.secureTextEntry).toBe(true);
+    await act(async () => {
+      root.findByProps({ accessibilityLabel: 'Show' }).props.onPress();
+    });
+    expect(root.findByProps({ accessibilityLabel: 'Password' }).props.secureTextEntry).toBe(false);
+    act(() => {
+      root.findByProps({ accessibilityRole: 'checkbox' }).props.onPress();
+      root.findByProps({ accessibilityLabel: 'Login ID / USN / Email' })
+        .props.onChangeText('STAFF-001');
+      root.findByProps({ accessibilityLabel: 'Password' })
+        .props.onChangeText('secure-password');
+    });
+    await act(async () => {
+      root.findByProps({ accessibilityLabel: 'Sign in' }).props.onPress();
+      await Promise.resolve();
+    });
+    expect(mockSignIn).toHaveBeenCalledWith({
+      identifier: 'STAFF-001',
+      password: 'secure-password',
+      rememberMe: true,
+    });
+  });
+
+  it('blocks duplicate login submissions while a request is pending', async () => {
+    let resolveSignIn: (() => void) | undefined;
+    mockSignIn.mockImplementationOnce(
+      () => new Promise<void>(resolve => { resolveSignIn = resolve; }),
+    );
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = renderLogin();
+    });
+    const root = renderer!.root;
+    act(() => {
+      root.findByProps({ accessibilityLabel: 'Login ID / USN / Email' })
+        .props.onChangeText('STAFF-001');
+      root.findByProps({ accessibilityLabel: 'Password' })
+        .props.onChangeText('secure-password');
+    });
+    await act(async () => {
+      const signInButton = root.findByProps({ accessibilityLabel: 'Sign in' });
+      signInButton.props.onPress();
+      signInButton.props.onPress();
+      await Promise.resolve();
+    });
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveSignIn?.();
+      await Promise.resolve();
+    });
   });
 
   it('requires both email and phone verification before account activation', async () => {

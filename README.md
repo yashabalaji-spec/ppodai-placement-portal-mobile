@@ -85,6 +85,42 @@ For iOS, configure the local API address, install CocoaPods dependencies with `b
 
 Android release builds are unsigned by default. To sign locally or in a protected CI environment, provide all of `ANDROID_RELEASE_STORE_FILE`, `ANDROID_RELEASE_STORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS`, and `ANDROID_RELEASE_KEY_PASSWORD` through environment variables and keep the keystore outside source control. The release build never uses the debug signing key.
 
+### Local UI demonstration (development builds only)
+
+The login screen provides a **Local demo accounts** picker only in development builds. Each account uses the shared demo-only password shown in the picker. These sessions are memory-only and use fictional `.invalid` data through an in-process mock API; they do not call the backend, use the website, persist tokens, or send email/SMS/WhatsApp. Registration has a separate local simulation code (`000000`) and does not create an account. Restarting Metro resets demo data.
+
+The automated UI walkthrough uses Appium with its Android UIAutomator2 driver. Install Appium once:
+
+```powershell
+npm install --global appium
+appium driver install uiautomator2
+```
+
+Start an Android 35+ emulator and run the following in separate PowerShell terminals from the repository root:
+
+```powershell
+# Terminal 1
+npm start
+
+# Terminal 2
+appium --address 127.0.0.1 --port 4723
+
+# Terminal 3, after the emulator has booted
+npm run typecheck
+Set-Location .\android
+.\gradlew.bat assembleDebug
+Set-Location ..
+adb install -r .\android\app\build\outputs\apk\debug\app-debug.apk
+npm run android
+
+# Terminal 4, once the app is on the login screen
+node .\scripts\demo-walkthrough.mjs
+```
+
+The walkthrough writes its execution report, screenshots, and supported video segments to `demo-output\`. It exercises the available role workspaces and explicitly records workflows that are not implemented in the local demo. It uses only fictional local demo accounts and does not require a database or communication-provider credentials.
+
+To skip video recording on a memory-constrained emulator, run `$env:DEMO_RECORD_VIDEO='0'; node .\scripts\demo-walkthrough.mjs` in Terminal 4. Restart Metro before a repeat run to reset the in-memory demo fixtures.
+
 ## Environment variables
 
 Backend variables are documented with placeholders in [backend/.env.example](./backend/.env.example):
@@ -110,8 +146,8 @@ All endpoints are under `/api/v1`:
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /auth/login` | Sign in with assigned identifier and password; role is derived server-side |
-| `POST /auth/refresh` | Rotate the session refresh token |
+| `POST /auth/login` | Sign in with an assigned student USN, staff login ID, or registered account email and password; role is derived server-side |
+| `POST /auth/refresh` | Rotate the session refresh token; the mobile client renews short-lived access tokens before expiry |
 | `POST /auth/logout` | Revoke the refresh-token session |
 | `POST /auth/password-reset/requests` | Request a one-time email reset token (generic accepted response when SMTP is configured) |
 | `POST /auth/password-reset/completions` | Set a new password with an unexpired, single-use token |
@@ -119,7 +155,7 @@ All endpoints are under `/api/v1`:
 | `GET /departments/:departmentCode` | Return department metadata only when authorized by role and department scope |
 | `GET /health` | Development/operations check of API and database connectivity |
 
-The current permission model assigns exactly one role per user. HOD, PCC, FPC, SPC, and Student accounts require an explicit assignment to one or more of the twelve approved departments. No legacy website branch mapping is applied. All role workspaces are placeholders, not dashboards.
+The current permission model assigns exactly one role per user. HOD, PCC, FPC, SPC, and Student accounts require an explicit assignment to one or more of the twelve approved departments. No legacy website branch mapping is applied. The production role screens remain development previews; the deeper legacy workflows are reachable only through the explicitly labeled local demo mode described above.
 
 ## Validation
 

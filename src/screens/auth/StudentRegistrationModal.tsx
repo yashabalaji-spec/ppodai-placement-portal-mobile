@@ -23,6 +23,7 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   onComplete: (identifier: string) => void;
+  demoMode?: boolean;
 };
 
 const EMPTY_INPUT: StudentRegistrationInput = {
@@ -39,6 +40,20 @@ const EMPTY_INPUT: StudentRegistrationInput = {
   confirmPassword: '',
 };
 
+const DEMO_INPUT: StudentRegistrationInput = {
+  fullName: 'Demo Student Nila',
+  usn: '1GA99CS019',
+  personalEmail: 'nila@example.invalid',
+  collegeEmail: 'nila.demo@college.example.invalid',
+  phone: '+19995550124',
+  department: 'CSE',
+  degree: 'BE Computer Science',
+  batch: '2027',
+  semester: '7',
+  password: 'DemoPass-2026',
+  confirmPassword: 'DemoPass-2026',
+};
+
 type VerificationChannel = 'email' | 'phone';
 
 const CHANNEL_TITLES: Record<VerificationChannel, string> = {
@@ -46,7 +61,12 @@ const CHANNEL_TITLES: Record<VerificationChannel, string> = {
   email: 'College email',
 };
 
-export function StudentRegistrationModal({ visible, onClose, onComplete }: Props) {
+export function StudentRegistrationModal({
+  visible,
+  onClose,
+  onComplete,
+  demoMode = false,
+}: Props) {
   const [input, setInput] = useState(EMPTY_INPUT);
   const [errors, setErrors] = useState<Partial<Record<keyof StudentRegistrationInput, string>>>({});
   const [registrationId, setRegistrationId] = useState<string | null>(null);
@@ -98,6 +118,14 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
     const fieldErrors = validateStudentRegistration(input);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length) return;
+    if (demoMode) {
+      setRegistrationId('LOCAL-DEMO-REGISTRATION');
+      setEmailSent(true);
+      setPhoneSent(true);
+      setCodes({ email: '000000', phone: '000000' });
+      setMessage('DEMO MODE only: no email or SMS was sent. Enter 000000 for both channels.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const result = await authApi.startStudentRegistration(input);
@@ -123,6 +151,23 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
     setError(null);
     setMessage(null);
     if (!registrationId) return;
+    if (demoMode) {
+      if (codes[channel] !== '000000') {
+        setError('Use the six-digit demo code 000000. No code delivery occurs in demo mode.');
+        return;
+      }
+      const emailVerified = channel === 'email' || verified.email;
+      const phoneVerified = channel === 'phone' || verified.phone;
+      setVerified({ email: emailVerified, phone: phoneVerified });
+      if (emailVerified && phoneVerified) {
+        setActivatedIdentifier(input.usn.trim().toUpperCase());
+        setInput((current) => ({ ...current, password: '', confirmPassword: '' }));
+        setMessage('Simulated verification complete. No account was created in the backend.');
+      } else {
+        setMessage(`${CHANNEL_TITLES[channel]} verified in local demo mode.`);
+      }
+      return;
+    }
     setIsSubmitting(true);
     try {
       const progress = channel === 'email'
@@ -152,6 +197,11 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
     setError(null);
     setMessage(null);
     if (!registrationId) return;
+    if (demoMode) {
+      setCodes((current) => ({ ...current, [channel]: '' }));
+      setMessage('DEMO MODE: codes are not sent. Use 000000 to simulate verification.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await authApi.resendStudentRegistrationCode(registrationId, channel);
@@ -185,10 +235,13 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
 
           {activatedIdentifier ? (
             <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.successTitle}>Account activated</Text>
+              <Text accessibilityRole="header" style={styles.successTitle}>
+                {demoMode ? 'Simulation complete' : 'Account activated'}
+              </Text>
               <Text style={styles.body}>
-                {activatedIdentifier} can now sign in. An FPC must separately verify your student profile
-                before you can access placement drives, applications, resumes, offers, or bonds.
+                {demoMode
+                  ? `${activatedIdentifier} completed the local verification simulation. No backend account was created; use the separate sample Student demo account to explore workflows.`
+                  : `${activatedIdentifier} can now sign in. An FPC must separately verify your student profile before you can access placement drives, applications, resumes, offers, or bonds.`}
               </Text>
               <PrimaryButton onPress={close} title="Done" />
             </View>
@@ -196,8 +249,9 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Verify your college email and phone</Text>
               <Text style={styles.body}>
-                Your account activates only after the backend confirms both codes. Verification codes are
-                never displayed in this app.
+                {demoMode
+                  ? 'LOCAL DEMO: no messages are sent. Enter 000000 for each channel to simulate verification.'
+                  : 'Your account activates only after the backend confirms both codes. Verification codes are never displayed in this app.'}
               </Text>
               {(['email', 'phone'] as const).map((channel) => {
                 const sent = channel === 'email' ? emailSent : phoneSent;
@@ -251,6 +305,15 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
           ) : (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Personal and academic details</Text>
+              {demoMode ? (
+                <PrimaryButton
+                  onPress={() => {
+                    setInput(DEMO_INPUT);
+                    setErrors({});
+                  }}
+                  title="Fill fictional demo details"
+                />
+              ) : null}
               <FormField autoCapitalize="words" error={errors.fullName} label="Student name *" onChangeText={(value) => updateField('fullName', value)} placeholder="Full name" value={input.fullName} />
               <FormField autoCapitalize="characters" error={errors.usn} label="USN *" onChangeText={(value) => updateField('usn', value)} placeholder="College USN" value={input.usn} />
               <FormField autoCapitalize="none" error={errors.personalEmail} keyboardType="email-address" label="Personal email *" onChangeText={(value) => updateField('personalEmail', value)} placeholder="name@example.com" value={input.personalEmail} />
@@ -293,7 +356,7 @@ export function StudentRegistrationModal({ visible, onClose, onComplete }: Props
           )}
 
           {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-          {message ? <Text accessibilityRole="status" style={styles.message}>{message}</Text> : null}
+          {message ? <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>

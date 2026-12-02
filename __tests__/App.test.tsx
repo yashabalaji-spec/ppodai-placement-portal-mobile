@@ -53,7 +53,7 @@ test('renders the common login screen without offering role selection', async ()
 
   expect(renderer?.root.findAllByType(LoginScreen)).toHaveLength(1);
   expect(
-    renderer?.root.findByProps({ accessibilityLabel: 'Login ID or email' }),
+    renderer?.root.findByProps({ accessibilityLabel: 'Login ID / USN / Email' }),
   ).toBeTruthy();
   expect(
     renderer?.root.findByProps({ accessibilityLabel: 'Password' }).props.secureTextEntry,

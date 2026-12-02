@@ -35,6 +35,14 @@ const user = {
   permissions: ['auth:read:self' as const],
 };
 
+const activeRenderers: ReactTestRenderer.ReactTestRenderer[] = [];
+
+afterEach(() => {
+  activeRenderers.splice(0).forEach(renderer => {
+    ReactTestRenderer.act(() => renderer.unmount());
+  });
+});
+
 function AuthStatusProbe() {
   const { status, user: authenticatedUser } = useAuth();
   return (
@@ -57,6 +65,26 @@ function SignInProbe() {
       }
     >
       {authenticatedUser ? `${status}:${authenticatedUser.role}` : status}
+    </Text>
+  );
+}
+
+function DemoSignInProbe() {
+  const { signIn, signOut, status, user: authenticatedUser, isDemoSession } = useAuth();
+  return (
+    <Text
+      onPress={() =>
+        signIn({
+          identifier: 'DEMO-ADMIN',
+          password: 'DemoPass-2026',
+          rememberMe: true,
+        })
+      }
+      onLongPress={() => signOut()}
+    >
+      {authenticatedUser
+        ? `${status}:${authenticatedUser.role}:${isDemoSession}`
+        : status}
     </Text>
   );
 }
@@ -85,6 +113,7 @@ describe('AuthProvider session restoration', () => {
           <AuthStatusProbe />
         </AuthProvider>,
       );
+      activeRenderers.push(renderer);
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
 
@@ -106,6 +135,7 @@ describe('AuthProvider session restoration', () => {
           <AuthStatusProbe />
         </AuthProvider>,
       );
+      activeRenderers.push(renderer);
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
 
@@ -125,6 +155,7 @@ describe('AuthProvider session restoration', () => {
           <AuthStatusProbe />
         </AuthProvider>,
       );
+      activeRenderers.push(renderer);
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
 
@@ -149,6 +180,7 @@ describe('AuthProvider session restoration', () => {
           <SignInProbe />
         </AuthProvider>,
       );
+      activeRenderers.push(renderer);
       await new Promise<void>(resolve => setTimeout(resolve, 0));
     });
     await ReactTestRenderer.act(async () => {
@@ -166,5 +198,90 @@ describe('AuthProvider session restoration', () => {
       'never-store-this-password',
     );
     expect(authApi.currentUser).toHaveBeenCalledWith('access-token');
+  });
+
+  it('keeps local demo sign-in and logout away from the production auth and secure stores', async () => {
+    jest.mocked(secureSessionStore.readRefreshToken).mockResolvedValue(null);
+    let demoRenderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+    await ReactTestRenderer.act(async () => {
+      demoRenderer = ReactTestRenderer.create(
+        <AuthProvider>
+          <DemoSignInProbe />
+        </AuthProvider>,
+      );
+      activeRenderers.push(demoRenderer);
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+    await ReactTestRenderer.act(async () => {
+      await demoRenderer?.root.findByProps({ children: 'signed-out' }).props.onPress();
+    });
+
+    expect(demoRenderer?.root.findByProps({ children: 'signed-in:admin:true' })).toBeTruthy();
+    expect(authApi.login).not.toHaveBeenCalled();
+    expect(secureSessionStore.writeRefreshToken).not.toHaveBeenCalled();
+
+    await ReactTestRenderer.act(async () => {
+      await demoRenderer?.root.findByProps({ children: 'signed-in:admin:true' }).props.onLongPress();
+    });
+
+    expect(demoRenderer?.root.findByProps({ children: 'signed-out' })).toBeTruthy();
+    expect(authApi.logout).not.toHaveBeenCalled();
+    expect(secureSessionStore.clear).not.toHaveBeenCalled();
+  });
+
+  it('rotates the refresh token before the active access token expires', async () => {
+    jest.useFakeTimers();
+    try {
+      let storedRefreshToken: string | null = null;
+      jest.mocked(secureSessionStore.readRefreshToken).mockImplementation(
+        async () => storedRefreshToken,
+      );
+      jest.mocked(secureSessionStore.writeRefreshToken).mockImplementation(
+        async token => {
+          storedRefreshToken = token;
+        },
+      );
+      jest.mocked(authApi.login).mockResolvedValue({
+        accessToken: 'access-initial',
+        refreshToken: 'refresh-initial',
+        expiresIn: 61,
+        user,
+      });
+      jest.mocked(authApi.currentUser).mockResolvedValue(user);
+      jest.mocked(authApi.refresh).mockResolvedValue({
+        accessToken: 'access-renewed',
+        refreshToken: 'refresh-renewed',
+        expiresIn: 900,
+        user,
+      });
+      let renderer: ReactTestRenderer.ReactTestRenderer | undefined;
+
+      await ReactTestRenderer.act(async () => {
+        renderer = ReactTestRenderer.create(
+          <AuthProvider>
+            <SignInProbe />
+          </AuthProvider>,
+        );
+        activeRenderers.push(renderer);
+        await Promise.resolve();
+      });
+      await ReactTestRenderer.act(async () => {
+        await renderer?.root.findByProps({ children: 'signed-out' }).props.onPress();
+      });
+      await ReactTestRenderer.act(async () => {
+        jest.advanceTimersByTime(1000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(authApi.refresh).toHaveBeenCalledWith('refresh-initial');
+      expect(secureSessionStore.writeRefreshToken).toHaveBeenLastCalledWith(
+        'refresh-renewed',
+      );
+      expect(renderer?.root.findByProps({ children: 'signed-in:admin' })).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

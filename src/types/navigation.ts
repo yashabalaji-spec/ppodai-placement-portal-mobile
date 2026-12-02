@@ -5,6 +5,7 @@ export type RootStackParamList = {
   SessionRestoring: undefined;
   SessionRestoreError: undefined;
   BackendDiagnostics: undefined;
+  DemoRoleWorkspace: undefined;
   RoleWorkspace: undefined;
   AdminWorkspace: undefined;
   FacultyManagementWorkspace: undefined;

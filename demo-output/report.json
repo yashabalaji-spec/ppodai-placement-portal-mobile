@@ -1,0 +1,632 @@
+{
+  "generatedAt": "2026-12-02T14:15:33.438Z",
+  "device": "Pixel_6 Android emulator (API 35)",
+  "build": "React Native Community CLI Android debug build",
+  "summary": {
+    "passed": 103,
+    "failed": 0
+  },
+  "steps": [
+    {
+      "name": "Student registration: complete a fictional local verification simulation",
+      "status": "passed",
+      "durationMs": 10370
+    },
+    {
+      "name": "Admin: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3686
+    },
+    {
+      "name": "Admin: open Placement overview",
+      "status": "passed",
+      "durationMs": 2162
+    },
+    {
+      "name": "Admin: return from Placement overview to dashboard",
+      "status": "passed",
+      "durationMs": 808
+    },
+    {
+      "name": "Admin: open Manage drives",
+      "status": "passed",
+      "durationMs": 2004
+    },
+    {
+      "name": "Admin: return from Manage drives to dashboard",
+      "status": "passed",
+      "durationMs": 794
+    },
+    {
+      "name": "Admin: open Attendance check-in",
+      "status": "passed",
+      "durationMs": 1923
+    },
+    {
+      "name": "Admin: return from Attendance check-in to dashboard",
+      "status": "passed",
+      "durationMs": 840
+    },
+    {
+      "name": "Admin: sign out",
+      "status": "passed",
+      "durationMs": 1199
+    },
+    {
+      "name": "Principal: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3803
+    },
+    {
+      "name": "Principal: open Placement overview",
+      "status": "passed",
+      "durationMs": 2048
+    },
+    {
+      "name": "Principal: return from Placement overview to dashboard",
+      "status": "passed",
+      "durationMs": 744
+    },
+    {
+      "name": "Principal: open Attendance records",
+      "status": "passed",
+      "durationMs": 1891
+    },
+    {
+      "name": "Principal: return from Attendance records to dashboard",
+      "status": "passed",
+      "durationMs": 806
+    },
+    {
+      "name": "Principal: sign out",
+      "status": "passed",
+      "durationMs": 1167
+    },
+    {
+      "name": "Faculty Management: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3740
+    },
+    {
+      "name": "Faculty Management: open Placement overview",
+      "status": "passed",
+      "durationMs": 2162
+    },
+    {
+      "name": "Faculty Management: return from Placement overview to dashboard",
+      "status": "passed",
+      "durationMs": 728
+    },
+    {
+      "name": "Faculty Management: sign out",
+      "status": "passed",
+      "durationMs": 1196
+    },
+    {
+      "name": "Placement Dean: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3715
+    },
+    {
+      "name": "Placement Dean: open Placement overview",
+      "status": "passed",
+      "durationMs": 2139
+    },
+    {
+      "name": "Placement Dean: return from Placement overview to dashboard",
+      "status": "passed",
+      "durationMs": 838
+    },
+    {
+      "name": "Placement Dean: open Manage drives",
+      "status": "passed",
+      "durationMs": 1959
+    },
+    {
+      "name": "Placement Dean: return from Manage drives to dashboard",
+      "status": "passed",
+      "durationMs": 824
+    },
+    {
+      "name": "Placement Dean: open Attendance check-in",
+      "status": "passed",
+      "durationMs": 1894
+    },
+    {
+      "name": "Placement Dean: return from Attendance check-in to dashboard",
+      "status": "passed",
+      "durationMs": 840
+    },
+    {
+      "name": "Placement Dean: sign out",
+      "status": "passed",
+      "durationMs": 1159
+    },
+    {
+      "name": "Student: authenticate for profile correction request",
+      "status": "passed",
+      "durationMs": 5628
+    },
+    {
+      "name": "Student: open Profile corrections",
+      "status": "passed",
+      "durationMs": 2197
+    },
+    {
+      "name": "Student: interact with Profile corrections",
+      "status": "passed",
+      "durationMs": 1544
+    },
+    {
+      "name": "Student: return from Profile corrections to dashboard",
+      "status": "passed",
+      "durationMs": 797
+    },
+    {
+      "name": "Student: sign out",
+      "status": "passed",
+      "durationMs": 1211
+    },
+    {
+      "name": "HOD: authenticate and open department workspace",
+      "status": "passed",
+      "durationMs": 3676
+    },
+    {
+      "name": "HOD: open Profile correction requests",
+      "status": "passed",
+      "durationMs": 1940
+    },
+    {
+      "name": "HOD: interact with Profile correction requests",
+      "status": "passed",
+      "durationMs": 1620
+    },
+    {
+      "name": "HOD: return from Profile correction requests to dashboard",
+      "status": "passed",
+      "durationMs": 742
+    },
+    {
+      "name": "HOD: open Department attendance",
+      "status": "passed",
+      "durationMs": 1868
+    },
+    {
+      "name": "HOD: interact with Department attendance",
+      "status": "passed",
+      "durationMs": 355
+    },
+    {
+      "name": "HOD: return from Department attendance to dashboard",
+      "status": "passed",
+      "durationMs": 737
+    },
+    {
+      "name": "HOD: sign out",
+      "status": "passed",
+      "durationMs": 1138
+    },
+    {
+      "name": "PCC: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3836
+    },
+    {
+      "name": "PCC: open Placement analytics",
+      "status": "passed",
+      "durationMs": 1962
+    },
+    {
+      "name": "PCC: return from Placement analytics to dashboard",
+      "status": "passed",
+      "durationMs": 738
+    },
+    {
+      "name": "PCC: open Manage drives",
+      "status": "passed",
+      "durationMs": 1956
+    },
+    {
+      "name": "PCC: interact with Manage drives",
+      "status": "passed",
+      "durationMs": 10307
+    },
+    {
+      "name": "PCC: return from Manage drives to dashboard",
+      "status": "passed",
+      "durationMs": 5337
+    },
+    {
+      "name": "PCC: open Attendance check-in",
+      "status": "passed",
+      "durationMs": 1927
+    },
+    {
+      "name": "PCC: interact with Attendance check-in",
+      "status": "passed",
+      "durationMs": 1261
+    },
+    {
+      "name": "PCC: return from Attendance check-in to dashboard",
+      "status": "passed",
+      "durationMs": 796
+    },
+    {
+      "name": "PCC: open Notification audit",
+      "status": "passed",
+      "durationMs": 1866
+    },
+    {
+      "name": "PCC: return from Notification audit to dashboard",
+      "status": "passed",
+      "durationMs": 808
+    },
+    {
+      "name": "PCC: sign out",
+      "status": "passed",
+      "durationMs": 1148
+    },
+    {
+      "name": "FPC: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3677
+    },
+    {
+      "name": "FPC: open Student verification",
+      "status": "passed",
+      "durationMs": 1950
+    },
+    {
+      "name": "FPC: interact with Student verification",
+      "status": "passed",
+      "durationMs": 1496
+    },
+    {
+      "name": "FPC: return from Student verification to dashboard",
+      "status": "passed",
+      "durationMs": 938
+    },
+    {
+      "name": "FPC: sign out",
+      "status": "passed",
+      "durationMs": 1167
+    },
+    {
+      "name": "SPC: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 3989
+    },
+    {
+      "name": "SPC: open Department notices",
+      "status": "passed",
+      "durationMs": 2275
+    },
+    {
+      "name": "SPC: interact with Department notices",
+      "status": "passed",
+      "durationMs": 4750
+    },
+    {
+      "name": "SPC: return from Department notices to dashboard",
+      "status": "passed",
+      "durationMs": 973
+    },
+    {
+      "name": "SPC: sign out",
+      "status": "passed",
+      "durationMs": 1141
+    },
+    {
+      "name": "Student: authenticate for placement workflows",
+      "status": "passed",
+      "durationMs": 5539
+    },
+    {
+      "name": "Student: open My profile",
+      "status": "passed",
+      "durationMs": 1973
+    },
+    {
+      "name": "Student: interact with My profile",
+      "status": "passed",
+      "durationMs": 15767
+    },
+    {
+      "name": "Student: return from My profile to dashboard",
+      "status": "passed",
+      "durationMs": 3582
+    },
+    {
+      "name": "Student: open Eligible drives",
+      "status": "passed",
+      "durationMs": 2005
+    },
+    {
+      "name": "Student: interact with Eligible drives",
+      "status": "passed",
+      "durationMs": 6330
+    },
+    {
+      "name": "Student: return from Eligible drives to dashboard",
+      "status": "passed",
+      "durationMs": 724
+    },
+    {
+      "name": "Student: open Applications",
+      "status": "passed",
+      "durationMs": 1862
+    },
+    {
+      "name": "Student: interact with Applications",
+      "status": "passed",
+      "durationMs": 272
+    },
+    {
+      "name": "Student: return from Applications to dashboard",
+      "status": "passed",
+      "durationMs": 796
+    },
+    {
+      "name": "Student: open Resume",
+      "status": "passed",
+      "durationMs": 1908
+    },
+    {
+      "name": "Student: interact with Resume",
+      "status": "passed",
+      "durationMs": 1445
+    },
+    {
+      "name": "Student: return from Resume to dashboard",
+      "status": "passed",
+      "durationMs": 808
+    },
+    {
+      "name": "Student: open Profile corrections",
+      "status": "passed",
+      "durationMs": 1902
+    },
+    {
+      "name": "Student: interact with Profile corrections",
+      "status": "passed",
+      "durationMs": 244
+    },
+    {
+      "name": "Student: return from Profile corrections to dashboard",
+      "status": "passed",
+      "durationMs": 710
+    },
+    {
+      "name": "Student: open Placement opt-out",
+      "status": "passed",
+      "durationMs": 1889
+    },
+    {
+      "name": "Student: interact with Placement opt-out",
+      "status": "passed",
+      "durationMs": 1507
+    },
+    {
+      "name": "Student: return from Placement opt-out to dashboard",
+      "status": "passed",
+      "durationMs": 740
+    },
+    {
+      "name": "Student: open Off-campus offers",
+      "status": "passed",
+      "durationMs": 1882
+    },
+    {
+      "name": "Student: interact with Off-campus offers",
+      "status": "passed",
+      "durationMs": 1585
+    },
+    {
+      "name": "Student: return from Off-campus offers to dashboard",
+      "status": "passed",
+      "durationMs": 788
+    },
+    {
+      "name": "Student: open Bond acceptance",
+      "status": "passed",
+      "durationMs": 1906
+    },
+    {
+      "name": "Student: interact with Bond acceptance",
+      "status": "passed",
+      "durationMs": 1436
+    },
+    {
+      "name": "Student: return from Bond acceptance to dashboard",
+      "status": "passed",
+      "durationMs": 815
+    },
+    {
+      "name": "Student: open Notifications",
+      "status": "passed",
+      "durationMs": 1904
+    },
+    {
+      "name": "Student: interact with Notifications",
+      "status": "passed",
+      "durationMs": 1662
+    },
+    {
+      "name": "Student: return from Notifications to dashboard",
+      "status": "passed",
+      "durationMs": 743
+    },
+    {
+      "name": "Student: sign out",
+      "status": "passed",
+      "durationMs": 1120
+    },
+    {
+      "name": "PCC: authenticate for registration list review",
+      "status": "passed",
+      "durationMs": 3607
+    },
+    {
+      "name": "PCC: open Manage drives",
+      "status": "passed",
+      "durationMs": 2069
+    },
+    {
+      "name": "PCC: interact with Manage drives",
+      "status": "passed",
+      "durationMs": 9573
+    },
+    {
+      "name": "PCC: return from Manage drives to dashboard",
+      "status": "passed",
+      "durationMs": 5221
+    },
+    {
+      "name": "PCC: sign out",
+      "status": "passed",
+      "durationMs": 1118
+    },
+    {
+      "name": "HR: authenticate and open dashboard",
+      "status": "passed",
+      "durationMs": 5715
+    },
+    {
+      "name": "HR: open Candidate review & ATS",
+      "status": "passed",
+      "durationMs": 2142
+    },
+    {
+      "name": "HR: interact with Candidate review & ATS",
+      "status": "passed",
+      "durationMs": 9256
+    },
+    {
+      "name": "HR: return from Candidate review & ATS to dashboard",
+      "status": "passed",
+      "durationMs": 8221
+    },
+    {
+      "name": "HR: open Screening reports",
+      "status": "passed",
+      "durationMs": 1839
+    },
+    {
+      "name": "HR: return from Screening reports to dashboard",
+      "status": "passed",
+      "durationMs": 809
+    },
+    {
+      "name": "HR: sign out",
+      "status": "passed",
+      "durationMs": 1153
+    }
+  ],
+  "screenshots": [
+    "screenshots/00-login.png",
+    "screenshots/01-registration-simulation.png",
+    "screenshots/admin-dashboard.png",
+    "screenshots/admin-placement-overview.png",
+    "screenshots/admin-manage-drives.png",
+    "screenshots/admin-attendance-check-in.png",
+    "screenshots/admin-signed-out.png",
+    "screenshots/principal-dashboard.png",
+    "screenshots/principal-placement-overview.png",
+    "screenshots/principal-attendance-records.png",
+    "screenshots/principal-signed-out.png",
+    "screenshots/faculty-management-dashboard.png",
+    "screenshots/faculty-management-placement-overview.png",
+    "screenshots/faculty-management-signed-out.png",
+    "screenshots/placement-dean-dashboard.png",
+    "screenshots/placement-dean-placement-overview.png",
+    "screenshots/placement-dean-manage-drives.png",
+    "screenshots/placement-dean-attendance-check-in.png",
+    "screenshots/placement-dean-signed-out.png",
+    "screenshots/student-dashboard.png",
+    "screenshots/student-profile-corrections.png",
+    "screenshots/student-correction-submitted.png",
+    "screenshots/student-signed-out.png",
+    "screenshots/hod-dashboard.png",
+    "screenshots/hod-profile-correction-requests.png",
+    "screenshots/hod-department-corrections.png",
+    "screenshots/hod-department-attendance.png",
+    "screenshots/hod-signed-out.png",
+    "screenshots/pcc-dashboard.png",
+    "screenshots/pcc-placement-analytics.png",
+    "screenshots/pcc-manage-drives.png",
+    "screenshots/pcc-company-and-drive-created.png",
+    "screenshots/pcc-reminder-policy.png",
+    "screenshots/pcc-attendance-check-in.png",
+    "screenshots/pcc-mock-attendance.png",
+    "screenshots/pcc-notification-audit.png",
+    "screenshots/pcc-signed-out.png",
+    "screenshots/fpc-dashboard.png",
+    "screenshots/fpc-student-verification.png",
+    "screenshots/fpc-student-verified.png",
+    "screenshots/fpc-signed-out.png",
+    "screenshots/spc-dashboard.png",
+    "screenshots/spc-department-notices.png",
+    "screenshots/spc-demo-notice.png",
+    "screenshots/spc-signed-out.png",
+    "screenshots/student-my-profile.png",
+    "screenshots/student-profile-academic-and-links.png",
+    "screenshots/student-profile-project-details.png",
+    "screenshots/student-profile-completed.png",
+    "screenshots/student-eligible-drives.png",
+    "screenshots/student-drive-eligibility-and-question.png",
+    "screenshots/student-drive-registration.png",
+    "screenshots/student-applications.png",
+    "screenshots/student-resume.png",
+    "screenshots/student-resume-draft.png",
+    "screenshots/student-correction-approved.png",
+    "screenshots/student-placement-opt-out.png",
+    "screenshots/student-opt-out.png",
+    "screenshots/student-off-campus-offers.png",
+    "screenshots/student-off-campus-offer.png",
+    "screenshots/student-bond-acceptance.png",
+    "screenshots/student-notifications.png",
+    "screenshots/pcc-student-registration-list.png",
+    "screenshots/pcc-application-locked.png",
+    "screenshots/pcc-application-shortlisted.png",
+    "screenshots/hr-dashboard.png",
+    "screenshots/hr-candidate-review-ats.png",
+    "screenshots/hr-deterministic-candidate-evaluation.png",
+    "screenshots/hr-candidate-shortlisted.png",
+    "screenshots/hr-screening-reports.png",
+    "screenshots/hr-signed-out.png"
+  ],
+  "videos": [
+    "ppodai-demo-part-01.mp4",
+    "ppodai-demo-part-02.mp4"
+  ],
+  "videoNotes": [],
+  "unavailableWorkflows": [
+    {
+      "workflow": "PCC Excel export from the mobile demo workspace",
+      "status": "not-available",
+      "reason": "There is no export control in the local demo UI or local demo API. Separate backend XLSX endpoints are not connected to this offline walkthrough."
+    },
+    {
+      "workflow": "Production persistence and live communication",
+      "status": "not-run",
+      "reason": "The walkthrough uses local in-memory fictional data. It intentionally does not connect to PostgreSQL, email, SMS, WhatsApp, or push providers."
+    },
+    {
+      "workflow": "Resume PDF download and HR resume file viewing",
+      "status": "not-available",
+      "reason": "The app exposes a profile-derived resume draft and a synthetic HR profile snapshot; downloadable/private PDF storage is not implemented."
+    }
+  ],
+  "knownGaps": [
+    "Admin user/role/department management and several staff workflows are placeholders or absent.",
+    "Faculty Management, Principal, Placement Dean, and HOD production workflows are not backed by persistent mobile API operations.",
+    "PCC Excel export is absent from the local mobile demo UI; backend export endpoints are separate and require backend integration.",
+    "Drive reminder tracking is a local simulation; no scheduler or provider delivery is exercised.",
+    "The student registration walkthrough simulates verification only and does not create an account.",
+    "Resume PDF download/sharing, private file storage, and HR resume file viewing are not implemented.",
+    "HR candidates and jobs are synthetic in-memory fixtures; candidate screening uses deterministic rules and is not Gemini/AI screening.",
+    "WhatsApp, push notifications, camera/barcode scanning, and provider delivery confirmations are not configured.",
+    "Live backend functionality depends on a separate PostgreSQL database, migrations, approved email/SMS configuration, and provisioned staff accounts."
+  ]
+}

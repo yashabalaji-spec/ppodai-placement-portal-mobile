@@ -114,6 +114,9 @@ exports/
 /coverage
 backend/dist/
 
+# Local emulator diagnostic captures
+/demo-*.png
+
 # Yarn
 .yarn/*
 !.yarn/patches

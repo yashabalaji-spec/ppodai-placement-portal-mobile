@@ -3,6 +3,7 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { AuthService } from '../src/auth/service.js';
+import { DEPARTMENT_SCOPED_ROLES, ROLE_CODES } from '../src/auth/roles.js';
 import type { DepartmentCode } from '../src/auth/roles.js';
 import type {
   AuthAuditEvent,
@@ -272,6 +273,28 @@ async function createFixture(
     role: 'student',
     departmentCodes: ['ISE'],
   });
+  const studentId = randomUUID();
+  repository.users.set(studentId, {
+    id: studentId,
+    identifier: '1GA23CS001',
+    email: 'student@example.invalid',
+    displayName: 'Test Student',
+    passwordHash: adminPasswordHash,
+    accountStatus: 'active',
+    role: 'student',
+    departmentCodes: ['CSE'],
+  });
+  const staffId = randomUUID();
+  repository.users.set(staffId, {
+    id: staffId,
+    identifier: 'PCC-CSE',
+    email: 'pcc@example.invalid',
+    displayName: 'Test Placement Coordinator',
+    passwordHash: adminPasswordHash,
+    accountStatus: 'active',
+    role: 'pcc',
+    departmentCodes: ['CSE'],
+  });
 
   const sentResetTokens: string[] = [];
   const mailer: ResetEmailSender = {
@@ -336,6 +359,43 @@ describe('mobile authentication API', () => {
     expect(response.body.refreshToken).toBeTruthy();
     expect(repository.users.get(response.body.user.id)?.passwordHash).not.toBe(INITIAL_PASSWORD);
     expect(await verifyPassword(INITIAL_PASSWORD, repository.users.get(response.body.user.id)!.passwordHash)).toBe(true);
+  });
+
+  it.each([
+    ['student USN', '1GA23CS001', 'student'],
+    ['student email', 'student@example.invalid', 'student'],
+    ['staff login ID', 'PCC-CSE', 'pcc'],
+    ['staff email', 'pcc@example.invalid', 'pcc'],
+    ['admin email', 'admin@example.invalid', 'admin'],
+  ])('authenticates with a %s and derives the assigned role', async (_kind, identifier, role) => {
+    const { app } = await createFixture();
+    const response = await login(app, identifier);
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.role).toBe(role);
+  });
+
+  it('authenticates accounts for all ten server-assigned roles', async () => {
+    const { app, repository, adminId } = await createFixture();
+    const passwordHash = repository.users.get(adminId)!.passwordHash;
+
+    for (const role of ROLE_CODES) {
+      const id = randomUUID();
+      repository.users.set(id, {
+        id,
+        identifier: `ROLE-${role.toUpperCase()}`,
+        email: null,
+        displayName: role,
+        passwordHash,
+        accountStatus: 'active',
+        role,
+        departmentCodes: DEPARTMENT_SCOPED_ROLES.has(role) ? ['CSE'] : [],
+      });
+
+      const response = await login(app, `ROLE-${role.toUpperCase()}`);
+      expect(response.status).toBe(200);
+      expect(response.body.user.role).toBe(role);
+    }
   });
 
   it('rejects invalid credentials and disabled accounts without revealing account state', async () => {

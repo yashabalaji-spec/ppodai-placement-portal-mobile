@@ -10,6 +10,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAuth as useModernAuth } from '../../auth/AuthContext';
+import {
+  createLocalDemoAccessToken,
+  DEMO_ROLE_LABELS,
+  LOCAL_DEMO_ACCESS_TOKEN_PREFIX,
+} from '../../demo/demoAccounts';
 import { colors } from '../../theme/colors';
 import { DEPARTMENTS, ROLE_LABELS, type Role } from '../../types/auth';
 import { validateProfileLinks } from '../../domain/profileValidation';
@@ -146,8 +152,40 @@ export function RoleWorkspaceScreen() {
   );
 }
 
+export function DemoRoleWorkspaceScreen() {
+  const { user, signOut, isDemoSession } = useModernAuth();
+  if (!__DEV__ || !isDemoSession || !user) return null;
+
+  return (
+    <AuthenticatedRoleWorkspace
+      session={{
+        accessToken: createLocalDemoAccessToken(user.id),
+        user: {
+          identifier: user.identifier,
+          displayName: user.displayName,
+          role: user.role,
+          departmentCode: user.departmentCodes[0] ?? null,
+        },
+      }}
+      sessionError={null}
+      retrySession={async () => undefined}
+      signOut={signOut}
+    />
+  );
+}
+
+type WorkspaceSession = {
+  accessToken: string;
+  user: {
+    identifier: string;
+    displayName: string;
+    role: Role;
+    departmentCode: string | null;
+  };
+};
+
 type AuthenticatedWorkspaceProps = {
-  session: NonNullable<ReturnType<typeof useAuth>['session']>;
+  session: WorkspaceSession;
   sessionError: string | null;
   retrySession: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -159,6 +197,8 @@ function AuthenticatedRoleWorkspace({
   retrySession,
   signOut,
 }: AuthenticatedWorkspaceProps) {
+  const accessToken = session.accessToken;
+  const isDemoMode = __DEV__ && accessToken.startsWith(LOCAL_DEMO_ACCESS_TOKEN_PREFIX);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -197,16 +237,24 @@ function AuthenticatedRoleWorkspace({
   const [hrReports, setHrReports] = useState<Array<Record<string, unknown>>>([]);
   const [mockHrCandidates, setMockHrCandidates] = useState<MockHrCandidate[]>([]);
   const [mockHrJobs, setMockHrJobs] = useState<MockHrJob[]>([]);
-  const [hrJobTitle, setHrJobTitle] = useState('');
-  const [hrJobDescription, setHrJobDescription] = useState('');
-  const [hrJobSkills, setHrJobSkills] = useState('');
-  const [hrMinimumCgpa, setHrMinimumCgpa] = useState('0');
+  const [hrJobTitle, setHrJobTitle] = useState(isDemoMode ? 'Demo QA Associate' : '');
+  const [hrJobDescription, setHrJobDescription] = useState(
+    isDemoMode ? 'Fictional role for local walkthrough.' : '',
+  );
+  const [hrJobSkills, setHrJobSkills] = useState(
+    isDemoMode ? 'TypeScript, React Native' : '',
+  );
+  const [hrMinimumCgpa, setHrMinimumCgpa] = useState(isDemoMode ? '7' : '0');
   const [deliveryRecords, setDeliveryRecords] = useState<Array<Record<string, unknown>>>([]);
   const [attendanceDrives, setAttendanceDrives] = useState<MockAttendanceDrive[]>([]);
   const [attendanceRecords, setAttendanceRecords] = useState<MockAttendanceRecord[]>([]);
   const [selectedAttendanceDrive, setSelectedAttendanceDrive] = useState('');
-  const [barcodeValue, setBarcodeValue] = useState('');
-  const [attendanceCorrectionReason, setAttendanceCorrectionReason] = useState('');
+  const [barcodeValue, setBarcodeValue] = useState(
+    isDemoMode ? 'GAT-DEMO-CSE-001' : '',
+  );
+  const [attendanceCorrectionReason, setAttendanceCorrectionReason] = useState(
+    isDemoMode ? 'Fictional demo attendance correction.' : '',
+  );
   const [profilePhone, setProfilePhone] = useState('');
   const [profileCgpa, setProfileCgpa] = useState('');
   const [profileSemester, setProfileSemester] = useState('');
@@ -217,36 +265,61 @@ function AuthenticatedRoleWorkspace({
   const [projectProofUrl, setProjectProofUrl] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
-  const [correctionReason, setCorrectionReason] = useState('');
-  const [noticeMessage, setNoticeMessage] = useState('');
-  const [optOutReason, setOptOutReason] = useState('');
-  const [offerCompany, setOfferCompany] = useState('');
-  const [offerRole, setOfferRole] = useState('');
-  const [offerPackage, setOfferPackage] = useState('');
-  const [offerDate, setOfferDate] = useState('');
+  const [correctionReason, setCorrectionReason] = useState(
+    isDemoMode ? 'Please review the fictional sample academic record.' : '',
+  );
+  const [noticeMessage, setNoticeMessage] = useState(
+    isDemoMode ? 'Demo-only CSE placement preparation session.' : '',
+  );
+  const [optOutReason, setOptOutReason] = useState(
+    isDemoMode ? 'Demonstration only; keep my sample profile active.' : '',
+  );
+  const [offerCompany, setOfferCompany] = useState(
+    isDemoMode ? 'Fictional Demo Studio' : '',
+  );
+  const [offerRole, setOfferRole] = useState(
+    isDemoMode ? 'Associate Developer' : '',
+  );
+  const [offerPackage, setOfferPackage] = useState(isDemoMode ? '8' : '');
+  const [offerDate, setOfferDate] = useState(isDemoMode ? '2026-12-02' : '');
   const [resumeTitle, setResumeTitle] = useState('Placement Resume');
-  const [companyName, setCompanyName] = useState('');
+  const [companyName, setCompanyName] = useState(
+    isDemoMode ? 'Bluebird Demo Works' : '',
+  );
   const [selectedCompanyId, setSelectedCompanyId] = useState('');
-  const [driveTitle, setDriveTitle] = useState('');
-  const [driveDescription, setDriveDescription] = useState('');
-  const [driveVenue, setDriveVenue] = useState('');
-  const [driveCampus, setDriveCampus] = useState('');
-  const [registrationOpensAt, setRegistrationOpensAt] = useState('');
-  const [registrationDeadline, setRegistrationDeadline] = useState('');
-  const [minCgpa, setMinCgpa] = useState('0');
+  const [driveTitle, setDriveTitle] = useState(isDemoMode ? 'Demo Mobile Associate' : '');
+  const [driveDescription, setDriveDescription] = useState(
+    isDemoMode ? 'Fictional campus placement drive.' : '',
+  );
+  const [driveVenue, setDriveVenue] = useState(isDemoMode ? 'Demo Hall B' : '');
+  const [driveCampus, setDriveCampus] = useState(
+    isDemoMode ? 'GAT Demo Campus' : '',
+  );
+  const [registrationOpensAt, setRegistrationOpensAt] = useState(
+    isDemoMode ? new Date(Date.now() - 60_000).toISOString() : '',
+  );
+  const [registrationDeadline, setRegistrationDeadline] = useState(
+    isDemoMode ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString() : '',
+  );
+  const [minCgpa, setMinCgpa] = useState(isDemoMode ? '7' : '0');
   const [maxBacklogs, setMaxBacklogs] = useState('0');
-  const [driveDepartmentCodes, setDriveDepartmentCodes] = useState<string[]>([]);
-  const [driveQuestion, setDriveQuestion] = useState('');
+  const [driveDepartmentCodes, setDriveDepartmentCodes] = useState<string[]>(
+    isDemoMode ? ['CSE'] : [],
+  );
+  const [driveQuestion, setDriveQuestion] = useState(
+    isDemoMode ? 'Which project are you most proud of?' : '',
+  );
   const [timezone, setTimezone] = useState(
-    Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
+    isDemoMode
+      ? 'Asia/Kolkata'
+      : Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
   );
   const [driveAnswers, setDriveAnswers] = useState<Record<string, Record<string, unknown>>>({});
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const role = session.user.role;
-  const roleTitle = ROLE_LABELS[role];
+  const roleTitle = isDemoMode ? DEMO_ROLE_LABELS[role] : ROLE_LABELS[role];
   const menus = ROLE_MENUS[role];
-  const accessToken = session.accessToken;
 
   const loadSection = useCallback(async (section: Section) => {
     setLoadError(null);
@@ -287,6 +360,26 @@ function AuthenticatedRoleWorkspace({
           } else {
             const result = await placementApi.getStudentDrives(accessToken);
             setDrives(result.drives);
+            if (isDemoMode) {
+              setDriveAnswers((current) => {
+                const next = { ...current };
+                result.drives.forEach((drive) => {
+                  const answers = { ...(next[drive.id] ?? {}) };
+                  drive.questions.forEach((question) => {
+                    if (answers[question.id] !== undefined) return;
+                    if (question.answer_type === 'boolean') answers[question.id] = true;
+                    else if (
+                      question.answer_type === 'single_choice' ||
+                      question.answer_type === 'multiple_choice'
+                    ) answers[question.id] = question.options[0] ?? '';
+                    else if (question.answer_type === 'number') answers[question.id] = 1;
+                    else answers[question.id] = 'Campus Planner Demo';
+                  });
+                  next[drive.id] = answers;
+                });
+                return next;
+              });
+            }
           }
           break;
         }
@@ -897,7 +990,11 @@ function AuthenticatedRoleWorkspace({
           {session.user.departmentCode ? (
             <Text style={styles.detail}>Department: {session.user.departmentCode}</Text>
           ) : null}
-          <Text style={styles.muted}>Workspace data is loaded from the independent mobile service.</Text>
+          <Text style={styles.muted}>
+            {isDemoMode
+              ? 'DEMO MODE: synthetic data is held in local memory. No production service is contacted.'
+              : 'Workspace data is loaded from the independent mobile service.'}
+          </Text>
         </View>
       );
     }
@@ -1014,6 +1111,7 @@ function AuthenticatedRoleWorkspace({
                   {[0, 1, 2, 3].map((count) => (
                     <Pressable
                       accessibilityRole="button"
+                      accessibilityLabel={`Set reminder count to ${count}`}
                       key={count}
                       onPress={() => setReminderCount(driveId, count)}
                       style={[styles.choice, reminderCount === count && styles.choiceSelected]}
@@ -1582,6 +1680,11 @@ function AuthenticatedRoleWorkspace({
     <SafeAreaView style={styles.safeArea}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.brand}>GAT PPODAI</Text>
+        {isDemoMode ? (
+          <Text accessibilityRole="alert" style={styles.demoBanner}>
+            DEMO MODE · LOCAL SYNTHETIC DATA · NO LIVE SERVICES
+          </Text>
+        ) : null}
         <View style={styles.heading}>
           <View>
             <Text style={styles.eyebrow}>{roleTitle.toUpperCase()} WORKSPACE</Text>
@@ -1669,6 +1772,16 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
     marginBottom: 12,
+    textAlign: 'center',
+  },
+  demoBanner: {
+    backgroundColor: '#FFF4D6',
+    borderRadius: 8,
+    color: colors.navy,
+    fontSize: 11,
+    fontWeight: '800',
+    marginBottom: 12,
+    padding: 10,
     textAlign: 'center',
   },
   heading: {

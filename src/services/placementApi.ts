@@ -1,4 +1,6 @@
 import { getApiBaseUrl } from '../config/api';
+import { LOCAL_DEMO_ACCESS_TOKEN_PREFIX } from '../demo/demoAccounts';
+import { demoPlacementApi } from '../demo/demoPlacementApi';
 import { AuthApiError } from './authApi';
 
 export type StudentProfile = {
@@ -233,6 +235,10 @@ async function request<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (__DEV__ && accessToken.startsWith(LOCAL_DEMO_ACCESS_TOKEN_PREFIX)) {
+    return demoPlacementApi.request<T>(accessToken, path, options);
+  }
+
   let response: Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {

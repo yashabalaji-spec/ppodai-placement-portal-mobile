@@ -8,6 +8,7 @@ import {
 } from '../screens/auth/SessionRestoreScreen';
 import { ResetPasswordScreen } from '../screens/auth/ResetPasswordScreen';
 import { BackendDiagnosticsScreen } from '../screens/dev/BackendDiagnosticsScreen';
+import { DemoRoleWorkspaceScreen } from '../screens/role/RoleWorkspaceScreen';
 import { RoleWorkspaceScreen } from '../screens/workspace/RoleWorkspaceScreen';
 import { ModuleScreen } from '../screens/workspace/ModuleScreen';
 import type { RootStackParamList } from '../types/navigation';
@@ -15,7 +16,7 @@ import type { RootStackParamList } from '../types/navigation';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator() {
-  const { status } = useAuth();
+  const { status, isDemoSession } = useAuth();
 
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
@@ -30,20 +31,24 @@ export function RootNavigator() {
           component={SessionRestoreErrorScreen}
         />
       ) : status === 'signed-in' ? (
-        <>
-          <Stack.Screen name="RoleWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="AdminWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="FacultyManagementWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="PrincipalWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="PlacementDeanWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="HODWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="PCCWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="FPCWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="SPCWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="StudentWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="HRWorkspace" component={RoleWorkspaceScreen} />
-          <Stack.Screen name="Module" component={ModuleScreen} />
-        </>
+        isDemoSession ? (
+          <Stack.Screen name="DemoRoleWorkspace" component={DemoRoleWorkspaceScreen} />
+        ) : (
+          <>
+            <Stack.Screen name="RoleWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="AdminWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="FacultyManagementWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="PrincipalWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="PlacementDeanWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="HODWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="PCCWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="FPCWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="SPCWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="StudentWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="HRWorkspace" component={RoleWorkspaceScreen} />
+            <Stack.Screen name="Module" component={ModuleScreen} />
+          </>
+        )
       ) : (
         <>
           <Stack.Screen name="Login" component={LoginScreen} />

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -13,6 +13,7 @@ import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { StudentRegistrationModal } from './StudentRegistrationModal';
 import { useAuth } from '../../auth/AuthContext';
+import { DemoAccountPicker } from '../dev/DemoAccountPicker';
 import type { RootStackParamList } from '../../types/navigation';
 import { colors } from '../../theme/colors';
 
@@ -27,14 +28,19 @@ export function LoginScreen({ navigation }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [registrationVisible, setRegistrationVisible] = useState(false);
+  const [registrationDemoVisible, setRegistrationDemoVisible] = useState(false);
+  const [demoPickerVisible, setDemoPickerVisible] = useState(false);
+  const submissionInProgress = useRef(false);
 
   const handleSubmit = async () => {
+    if (submissionInProgress.current) return;
     setErrorMessage(null);
     if (!identifier.trim() || !password) {
       setErrorMessage('Enter your login ID or email and password.');
       return;
     }
 
+    submissionInProgress.current = true;
     setIsSubmitting(true);
     try {
       await signIn({ identifier: identifier.trim(), password, rememberMe });
@@ -43,6 +49,7 @@ export function LoginScreen({ navigation }: Props) {
         error instanceof Error ? error.message : 'Sign in failed. Try again.',
       );
     } finally {
+      submissionInProgress.current = false;
       setIsSubmitting(false);
     }
   };
@@ -60,9 +67,9 @@ export function LoginScreen({ navigation }: Props) {
       {errorMessage ? <FeedbackMessage message={errorMessage} /> : null}
       <FormField
         autoCapitalize="none"
-        label="Login ID or email"
+        label="Login ID / USN / Email"
         onChangeText={setIdentifier}
-        placeholder="Enter your assigned ID or email"
+        placeholder="Enter your USN, staff login ID, or email"
         value={identifier}
       />
       <FormField
@@ -101,13 +108,22 @@ export function LoginScreen({ navigation }: Props) {
         <Text style={styles.link}>Forgot password?</Text>
       </Pressable>
       {__DEV__ ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigation.navigate('BackendDiagnostics')}
-          style={styles.linkButton}
-        >
-          <Text style={styles.link}>Backend diagnostics</Text>
-        </Pressable>
+        <>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setDemoPickerVisible(true)}
+            style={styles.linkButton}
+          >
+            <Text style={styles.link}>Open local demo accounts (simulated)</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('BackendDiagnostics')}
+            style={styles.linkButton}
+          >
+            <Text style={styles.link}>Backend diagnostics</Text>
+          </Pressable>
+        </>
       ) : null}
       <Pressable
         accessibilityLabel="Create a student account"
@@ -118,10 +134,36 @@ export function LoginScreen({ navigation }: Props) {
         <Text style={styles.link}>Create a student account</Text>
       </Pressable>
       <StudentRegistrationModal
-        onClose={() => setRegistrationVisible(false)}
+        demoMode={registrationDemoVisible}
+        onClose={() => {
+          setRegistrationVisible(false);
+          setRegistrationDemoVisible(false);
+        }}
         onComplete={registeredIdentifier => setIdentifier(registeredIdentifier)}
-        visible={registrationVisible}
+        visible={registrationVisible || registrationDemoVisible}
       />
+      {__DEV__ ? (
+        <>
+          <Pressable
+            accessibilityLabel="Open simulated student registration"
+            accessibilityRole="button"
+            onPress={() => setRegistrationDemoVisible(true)}
+            style={styles.linkButton}
+          >
+            <Text style={styles.link}>Try registration demo (no delivery)</Text>
+          </Pressable>
+          <DemoAccountPicker
+            onClose={() => setDemoPickerVisible(false)}
+            onSelect={(demoIdentifier, demoPassword) => {
+              setIdentifier(demoIdentifier);
+              setPassword(demoPassword);
+              setErrorMessage(null);
+              setDemoPickerVisible(false);
+            }}
+            visible={demoPickerVisible}
+          />
+        </>
+      ) : null}
       <Text style={styles.footer}>GAT PPODAI | Placement Portal</Text>
     </AppScreen>
   );

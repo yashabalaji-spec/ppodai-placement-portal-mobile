@@ -9,10 +9,13 @@ export const secureSessionStore = {
   },
 
   async writeRefreshToken(refreshToken: string): Promise<void> {
-    await Keychain.setGenericPassword('refresh-token', refreshToken, {
+    const stored = await Keychain.setGenericPassword('refresh-token', refreshToken, {
       service: SESSION_SERVICE,
       accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     });
+    if (!stored) {
+      throw new Error('The secure credential store refused the session token.');
+    }
   },
 
   async clear(): Promise<void> {
