@@ -339,7 +339,7 @@ function markdownReport(report) {
     ...report.knownGaps.map(item => `- ${item}`),
     '',
   ];
-  return lines.join('\n').trimEnd();
+  return lines.join('\n');
 }
 
 async function run() {
