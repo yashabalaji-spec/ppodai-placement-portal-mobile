@@ -62,7 +62,7 @@ export const resumePdfSchema = z.object({
 
 export const driveRegistrationSchema = z.object({
   driveId: z.string().uuid(),
-  answers: z.record(z.union([z.string(), z.boolean()])),
+  answers: z.record(z.string(), z.union([z.string(), z.boolean()])),
 }).strict();
 
 export const correctionSchema = z.object({

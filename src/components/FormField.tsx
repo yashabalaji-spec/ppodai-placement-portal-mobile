@@ -4,12 +4,16 @@ import { colors } from '../theme/colors';
 
 type FormFieldProps = {
   label: string;
+  accessibilityLabel?: string;
   value: string;
   placeholder: string;
   onChangeText: (value: string) => void;
   keyboardType?: TextInputProps['keyboardType'];
   autoCapitalize?: TextInputProps['autoCapitalize'];
   secureTextEntry?: boolean;
+  rightAccessory?: React.ReactNode;
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
+  returnKeyType?: TextInputProps['returnKeyType'];
   onToggleSecure?: () => void;
   secureTextLabel?: string;
   error?: string;
@@ -17,12 +21,16 @@ type FormFieldProps = {
 
 export function FormField({
   label,
+  accessibilityLabel,
   value,
   placeholder,
   onChangeText,
   keyboardType,
   autoCapitalize,
   secureTextEntry,
+  rightAccessory,
+  onSubmitEditing,
+  returnKeyType,
   onToggleSecure,
   secureTextLabel,
   error,
@@ -32,14 +40,18 @@ export function FormField({
       <Text style={styles.label}>{label}</Text>
       <View style={styles.inputRow}>
         <TextInput
-          accessibilityLabel={error ? `${label}, invalid` : label}
+          accessibilityLabel={
+            accessibilityLabel ?? (error ? `${label}, invalid` : label)
+          }
           accessibilityHint={error ? `Error: ${error}` : undefined}
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
           keyboardType={keyboardType}
           onChangeText={onChangeText}
+          onSubmitEditing={onSubmitEditing}
           placeholder={placeholder}
           placeholderTextColor={colors.muted}
+          returnKeyType={returnKeyType}
           secureTextEntry={secureTextEntry}
           style={[
             styles.input,
@@ -58,6 +70,7 @@ export function FormField({
             <Text style={styles.secureToggleText}>{secureTextLabel}</Text>
           </Pressable>
         ) : null}
+        {rightAccessory}
       </View>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
     </View>

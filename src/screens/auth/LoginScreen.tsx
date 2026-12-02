@@ -11,6 +11,7 @@ import { BrandHeader } from '../../components/BrandHeader';
 import { FeedbackMessage } from '../../components/FeedbackMessage';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
+import { StudentRegistrationModal } from './StudentRegistrationModal';
 import { useAuth } from '../../auth/AuthContext';
 import type { RootStackParamList } from '../../types/navigation';
 import { colors } from '../../theme/colors';
@@ -25,6 +26,7 @@ export function LoginScreen({ navigation }: Props) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [registrationVisible, setRegistrationVisible] = useState(false);
 
   const handleSubmit = async () => {
     setErrorMessage(null);
@@ -91,6 +93,7 @@ export function LoginScreen({ navigation }: Props) {
         }}
       />
       <Pressable
+        accessibilityLabel="Forgot password?"
         accessibilityRole="button"
         onPress={() => navigation.navigate('ForgotPassword')}
         style={styles.linkButton}
@@ -106,6 +109,19 @@ export function LoginScreen({ navigation }: Props) {
           <Text style={styles.link}>Backend diagnostics</Text>
         </Pressable>
       ) : null}
+      <Pressable
+        accessibilityLabel="Create a student account"
+        accessibilityRole="button"
+        onPress={() => setRegistrationVisible(true)}
+        style={styles.linkButton}
+      >
+        <Text style={styles.link}>Create a student account</Text>
+      </Pressable>
+      <StudentRegistrationModal
+        onClose={() => setRegistrationVisible(false)}
+        onComplete={registeredIdentifier => setIdentifier(registeredIdentifier)}
+        visible={registrationVisible}
+      />
       <Text style={styles.footer}>GAT PPODAI | Placement Portal</Text>
     </AppScreen>
   );

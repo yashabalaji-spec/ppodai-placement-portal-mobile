@@ -32,6 +32,16 @@ export function RootNavigator() {
       ) : status === 'signed-in' ? (
         <>
           <Stack.Screen name="RoleWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="AdminWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="FacultyManagementWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="PrincipalWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="PlacementDeanWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="HODWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="PCCWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="FPCWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="SPCWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="StudentWorkspace" component={RoleWorkspaceScreen} />
+          <Stack.Screen name="HRWorkspace" component={RoleWorkspaceScreen} />
           <Stack.Screen name="Module" component={ModuleScreen} />
         </>
       ) : (

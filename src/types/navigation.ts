@@ -6,5 +6,15 @@ export type RootStackParamList = {
   SessionRestoreError: undefined;
   BackendDiagnostics: undefined;
   RoleWorkspace: undefined;
+  AdminWorkspace: undefined;
+  FacultyManagementWorkspace: undefined;
+  PrincipalWorkspace: undefined;
+  PlacementDeanWorkspace: undefined;
+  HODWorkspace: undefined;
+  PCCWorkspace: undefined;
+  FPCWorkspace: undefined;
+  SPCWorkspace: undefined;
+  StudentWorkspace: undefined;
+  HRWorkspace: undefined;
   Module: { role: string; module: string };
 };

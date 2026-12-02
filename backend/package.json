@@ -14,6 +14,7 @@
     "migrate:status": "tsx src/db/migrate.ts --status",
     "admin:create": "tsx src/scripts/createAdmin.ts",
     "test": "vitest run",
+    "test:legacy": "node --import tsx --test src/tests/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
@@ -23,6 +24,7 @@
     "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "helmet": "^8.1.0",
+    "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^7.0.3",
     "pdf-lib": "^1.17.1",

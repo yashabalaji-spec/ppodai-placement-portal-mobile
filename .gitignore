@@ -112,6 +112,7 @@ exports/
 
 # testing
 /coverage
+backend/dist/
 
 # Yarn
 .yarn/*

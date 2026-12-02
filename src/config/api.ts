@@ -7,3 +7,7 @@ if (!configuredBaseUrl) {
 }
 
 export const API_BASE_URL = `${configuredBaseUrl}/`;
+
+export function getApiBaseUrl(): string {
+  return API_BASE_URL.replace(/\/$/, '');
+}

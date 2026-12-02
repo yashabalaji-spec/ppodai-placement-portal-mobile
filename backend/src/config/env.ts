@@ -15,6 +15,16 @@ const optionalEmail = z.preprocess(
   z.string().email().optional(),
 );
 
+const optionalOtpKey = z.preprocess(
+  value => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(32).optional(),
+);
+
+const optionalDomains = z.preprocess(
+  value => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().optional(),
+);
+
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -32,6 +42,11 @@ const environmentSchema = z.object({
   SMTP_USER: optionalSetting,
   SMTP_PASSWORD: optionalSetting,
   SMTP_FROM: optionalEmail,
+  STUDENT_COLLEGE_EMAIL_DOMAINS: optionalDomains,
+  STUDENT_REGISTRATION_OTP_HMAC_KEY: optionalOtpKey,
+  SMS_OTP_PROVIDER: z.enum(['mock', 'msg91']).default('mock'),
+  MSG91_AUTH_KEY: optionalSetting,
+  MSG91_OTP_TEMPLATE_ID: optionalSetting,
 });
 
 export type AppConfig = {
@@ -45,6 +60,11 @@ export type AppConfig = {
   trustProxy: boolean;
   loginRateLimit: number;
   resetRateLimit: number;
+  studentCollegeEmailDomains: string[];
+  studentRegistrationOtpHmacKey?: Buffer;
+  smsOtpProvider: 'mock' | 'msg91';
+  msg91AuthKey?: string;
+  msg91OtpTemplateId?: string;
   smtp:
     | {
         host: string;
@@ -71,6 +91,39 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     throw new Error('DATABASE_SSL must be true in production.');
   }
 
+  const studentCollegeEmailDomains = (values.STUDENT_COLLEGE_EMAIL_DOMAINS ?? '')
+    .split(',')
+    .map(domain => domain.trim().toLowerCase())
+    .filter(Boolean);
+  const domainPattern = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+  if (studentCollegeEmailDomains.some(domain => !domainPattern.test(domain))) {
+    throw new Error('STUDENT_COLLEGE_EMAIL_DOMAINS must contain valid comma-separated domains.');
+  }
+  const uniqueStudentCollegeEmailDomains = [...new Set(studentCollegeEmailDomains)];
+  if (
+    values.NODE_ENV === 'production' &&
+    (uniqueStudentCollegeEmailDomains.length === 0 ||
+      !values.STUDENT_REGISTRATION_OTP_HMAC_KEY)
+  ) {
+    throw new Error(
+      'Student registration domains and STUDENT_REGISTRATION_OTP_HMAC_KEY must be configured in production.',
+    );
+  }
+  if (
+    values.SMS_OTP_PROVIDER === 'msg91' &&
+    (!values.MSG91_AUTH_KEY || !values.MSG91_OTP_TEMPLATE_ID)
+  ) {
+    throw new Error(
+      'MSG91_AUTH_KEY and MSG91_OTP_TEMPLATE_ID are required for MSG91 OTP delivery.',
+    );
+  }
+  if (
+    values.NODE_ENV === 'production' &&
+    values.SMS_OTP_PROVIDER !== 'msg91'
+  ) {
+    throw new Error('Production requires the MSG91 OTP provider.');
+  }
+
   const smtpValues = [
     values.SMTP_HOST,
     values.SMTP_USER,
@@ -81,6 +134,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const hasCompleteSmtpSettings = smtpValues.every(value => Boolean(value));
   if (hasAnySmtpSetting && !hasCompleteSmtpSettings) {
     throw new Error('SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM must be configured together.');
+  }
+  if (values.NODE_ENV === 'production' && !hasCompleteSmtpSettings) {
+    throw new Error('Production requires SMTP delivery for student email verification.');
   }
 
   return {
@@ -96,6 +152,22 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     trustProxy: values.TRUST_PROXY,
     loginRateLimit: values.AUTH_LOGIN_RATE_LIMIT,
     resetRateLimit: values.AUTH_RESET_RATE_LIMIT,
+    studentCollegeEmailDomains: uniqueStudentCollegeEmailDomains,
+    ...(values.STUDENT_REGISTRATION_OTP_HMAC_KEY
+      ? {
+          studentRegistrationOtpHmacKey: Buffer.from(
+            values.STUDENT_REGISTRATION_OTP_HMAC_KEY,
+            'utf8',
+          ),
+        }
+      : {}),
+    smsOtpProvider: values.SMS_OTP_PROVIDER,
+    ...(values.SMS_OTP_PROVIDER === 'msg91'
+      ? {
+          msg91AuthKey: values.MSG91_AUTH_KEY,
+          msg91OtpTemplateId: values.MSG91_OTP_TEMPLATE_ID,
+        }
+      : {}),
     smtp: hasCompleteSmtpSettings
       ? {
           host: values.SMTP_HOST!,

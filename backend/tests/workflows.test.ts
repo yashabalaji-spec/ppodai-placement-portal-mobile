@@ -1,9 +1,11 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { AuthService } from '../src/auth/service.js';
+import type { StudentRegistrationServicePort } from '../src/auth/studentRegistrationRoutes.js';
 import type { AuthRepository } from '../src/auth/types.js';
 import type { AppConfig } from '../src/config/env.js';
+import type { StudentRegistrationInput } from '../src/student-registration-service.js';
 import type { StudentWorkflowRepository } from '../src/workflows/types.js';
 
 const config = {
@@ -45,33 +47,79 @@ const workflowRepository = {
   updateNotificationPreferences: async () => undefined,
 } satisfies StudentWorkflowRepository;
 
-describe('student workflow API validation', () => {
+function createRegistrationService(): StudentRegistrationServicePort {
+  return {
+    start: vi.fn(async (_input: StudentRegistrationInput) => ({
+      registrationId: '4a8607e1-2db1-4320-bc9f-655933a7ac01',
+      emailSent: true,
+      phoneSent: true,
+    })),
+    getProgress: async () => ({
+      emailVerified: false,
+      phoneVerified: false,
+      activated: false,
+    }),
+    verifyEmail: async () => ({
+      emailVerified: true,
+      phoneVerified: false,
+      activated: false,
+    }),
+    verifyPhone: async () => ({
+      emailVerified: false,
+      phoneVerified: true,
+      activated: false,
+    }),
+    resend: async () => undefined,
+  };
+}
+
+describe('student registration API validation', () => {
   it('rejects invalid student registration', async () => {
     const authService = new AuthService(authRepository, config);
-    const app = createApp({ config, authService, repository: authRepository, workflowRepository });
+    const app = createApp({
+      config,
+      authService,
+      repository: authRepository,
+      workflowRepository,
+      studentRegistrationService: createRegistrationService(),
+    });
     const response = await request(app)
-      .post('/api/v1/students/register')
-      .send({ name: 'A', identifier: '', password: 'short', departmentCode: 'BAD' });
+      .post('/api/v1/auth/student-registrations')
+      .send({ fullName: 'A', usn: '', password: 'short', departmentCode: 'BAD' });
     expect(response.status).toBe(400);
   });
 
-  it('accepts a valid mock student registration body', async () => {
+  it('accepts valid details and starts both contact-verification channels', async () => {
     const authService = new AuthService(authRepository, config);
-    const app = createApp({ config, authService, repository: authRepository, workflowRepository });
+    const service = createRegistrationService();
+    const app = createApp({
+      config,
+      authService,
+      repository: authRepository,
+      workflowRepository,
+      studentRegistrationService: service,
+    });
     const response = await request(app)
-      .post('/api/v1/students/register')
+      .post('/api/v1/auth/student-registrations')
       .send({
-        name: 'Test Student',
-        identifier: '1GA21CS042',
+        fullName: 'Test Student',
+        usn: '1GA21CS042',
+        personalEmail: 'student@example.com',
         collegeEmail: 'student@gat.ac.in',
-        mobile: '9876543210',
+        phone: '+919876543210',
         departmentCode: 'CSE',
-        batch: '2026',
-        admissionYear: 2021,
+        degree: 'BE',
+        batchYear: 2026,
+        semester: 7,
         password: 'A secure student password 2026',
       });
-    expect(response.status).toBe(202);
-    expect(response.body.status).toBe('pending_verification');
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({
+      registrationId: '4a8607e1-2db1-4320-bc9f-655933a7ac01',
+      emailSent: true,
+      phoneSent: true,
+    });
+    expect(service.start).toHaveBeenCalledTimes(1);
   });
 
   it('requires authentication for profile and drive registration routes', async () => {

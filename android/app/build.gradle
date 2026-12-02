@@ -103,12 +103,6 @@ android {
         versionName "1.0"
     }
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
         if (hasCompleteReleaseSigningValues) {
             release {
                 storeFile file(System.getenv("ANDROID_RELEASE_STORE_FILE"))
@@ -119,9 +113,6 @@ android {
         }
     }
     buildTypes {
-        debug {
-            signingConfig signingConfigs.debug
-        }
         release {
             if (hasCompleteReleaseSigningValues) {
                 signingConfig signingConfigs.release

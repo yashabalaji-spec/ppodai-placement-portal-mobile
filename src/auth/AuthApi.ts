@@ -1,5 +1,23 @@
 import { apiClient } from '../api/client';
+import type { StudentRegistrationInput } from '../domain/studentRegistration';
 import type { AuthTokens, AuthUser } from './types';
+
+export type StudentRegistrationProgress = {
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  activated: boolean;
+  identifier?: string;
+};
+
+export type StudentRegistrationStart = {
+  registrationId: string;
+  emailSent: boolean;
+  phoneSent: boolean;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 export class AuthApi {
   async login(input: {
@@ -49,6 +67,108 @@ export class AuthApi {
       'auth/password-reset/completions',
       { method: 'POST', body: input },
     );
+  }
+
+  async startStudentRegistration(
+    input: StudentRegistrationInput,
+  ): Promise<StudentRegistrationStart> {
+    const response = await apiClient.request<unknown>('auth/student-registrations', {
+      method: 'POST',
+      body: {
+        fullName: input.fullName,
+        usn: input.usn,
+        personalEmail: input.personalEmail,
+        collegeEmail: input.collegeEmail,
+        phone: input.phone,
+        departmentCode: input.department,
+        degree: input.degree,
+        batchYear: Number(input.batch),
+        semester: Number(input.semester),
+        password: input.password,
+      },
+    });
+    if (
+      !isRecord(response) ||
+      typeof response.registrationId !== 'string' ||
+      typeof response.emailSent !== 'boolean' ||
+      typeof response.phoneSent !== 'boolean'
+    ) {
+      throw new Error('The authentication server returned invalid registration status.');
+    }
+    return {
+      registrationId: response.registrationId,
+      emailSent: response.emailSent,
+      phoneSent: response.phoneSent,
+    };
+  }
+
+  async getStudentRegistrationProgress(
+    registrationId: string,
+  ): Promise<StudentRegistrationProgress> {
+    const response = await apiClient.request<unknown>(
+      `auth/student-registrations/${encodeURIComponent(registrationId)}`,
+    );
+    if (!isRecord(response)) {
+      throw new Error('The authentication server returned invalid registration status.');
+    }
+    return this.parseStudentRegistrationProgress(response.verification);
+  }
+
+  async verifyStudentRegistrationEmail(
+    registrationId: string,
+    code: string,
+  ): Promise<StudentRegistrationProgress> {
+    return this.verifyStudentRegistrationChannel(registrationId, 'email', code);
+  }
+
+  async verifyStudentRegistrationPhone(
+    registrationId: string,
+    code: string,
+  ): Promise<StudentRegistrationProgress> {
+    return this.verifyStudentRegistrationChannel(registrationId, 'phone', code);
+  }
+
+  private async verifyStudentRegistrationChannel(
+    registrationId: string,
+    channel: 'email' | 'phone',
+    code: string,
+  ): Promise<StudentRegistrationProgress> {
+    const response = await apiClient.request<unknown>(
+      `auth/student-registrations/${encodeURIComponent(registrationId)}/verify-${channel}`,
+      { method: 'POST', body: { code } },
+    );
+    if (!isRecord(response)) {
+      throw new Error('The authentication server returned invalid registration status.');
+    }
+    return this.parseStudentRegistrationProgress(response.verification);
+  }
+
+  async resendStudentRegistrationCode(
+    registrationId: string,
+    channel: 'email' | 'phone',
+  ): Promise<void> {
+    await apiClient.request<void>(
+      `auth/student-registrations/${encodeURIComponent(registrationId)}/resend`,
+      { method: 'POST', body: { channel } },
+    );
+  }
+
+  private parseStudentRegistrationProgress(value: unknown): StudentRegistrationProgress {
+    if (
+      !isRecord(value) ||
+      typeof value.emailVerified !== 'boolean' ||
+      typeof value.phoneVerified !== 'boolean' ||
+      typeof value.activated !== 'boolean' ||
+      (value.identifier !== undefined && typeof value.identifier !== 'string')
+    ) {
+      throw new Error('The authentication server returned invalid registration status.');
+    }
+    return {
+      emailVerified: value.emailVerified,
+      phoneVerified: value.phoneVerified,
+      activated: value.activated,
+      ...(typeof value.identifier === 'string' ? { identifier: value.identifier } : {}),
+    };
   }
 }
 

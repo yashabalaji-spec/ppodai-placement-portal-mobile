@@ -12,7 +12,6 @@ import {
   notificationPreferencesSchema,
   resumeSchema,
   studentProfileSchema,
-  studentRegistrationSchema,
   resumePdfSchema,
   reminderPolicySchema,
 } from './validation.js';
@@ -28,18 +27,20 @@ export function createWorkflowRouter(input: {
   const router = Router();
   const authenticate = createAuthenticate(input.authService);
 
-  router.post(
-    '/students/register',
-    asyncRoute(async (request, response) => {
-      const body = studentRegistrationSchema.parse(request.body);
-      response.status(202).json({
-        status: 'pending_verification',
-        message: 'Mock development registration accepted. Persistent account creation requires PostgreSQL and provider configuration.',
-        identifier: body.identifier,
-        departmentCode: body.departmentCode,
-      });
-    }),
-  );
+  const requireVerifiedStudentProfile = async (userId: string) => {
+    const profile = await input.workflowRepository.getProfile(userId);
+    if (!profile) {
+      throw new HttpError(409, 'profile_required', 'A complete student profile is required.');
+    }
+    if (profile.verificationStatus !== 'verified' || profile.profileLocked) {
+      throw new HttpError(
+        403,
+        'profile_verification_required',
+        'Your FPC must verify and unlock your profile before using placement workflows.',
+      );
+    }
+    return profile;
+  };
 
   router.get('/student/profile', authenticate, asyncRoute(async (request, response) => {
     const context = request.authContext;
@@ -60,6 +61,7 @@ export function createWorkflowRouter(input: {
       throw new HttpError(403, 'student_only', 'Student access is required.');
     }
     const body = studentProfileSchema.parse(request.body);
+    const existingProfile = await input.workflowRepository.getProfile(context.id);
     const profile = await input.workflowRepository.upsertProfile({
       userId: context.id,
       usn: body.usn,
@@ -76,9 +78,10 @@ export function createWorkflowRouter(input: {
       mastersSpecialization: body.mastersSpecialization,
       cgpa: body.cgpa,
       activeBacklogs: body.activeBacklogs,
-      verificationStatus: 'draft',
+      verificationStatus: existingProfile?.verificationStatus ?? 'draft',
+      profileLocked: existingProfile?.profileLocked ?? false,
     });
-    response.status(200).json({ profile, persistent: false });
+    response.status(200).json({ profile, persistent: true });
   }));
 
   router.post('/student/resumes', authenticate, asyncRoute(async (request, response) => {
@@ -86,6 +89,7 @@ export function createWorkflowRouter(input: {
     if (!context || context.role !== 'student') {
       throw new HttpError(403, 'student_only', 'Student access is required.');
     }
+    await requireVerifiedStudentProfile(context.id);
     resumeSchema.parse(request.body);
     response.status(202).json({
       status: 'mock_saved',
@@ -99,6 +103,7 @@ export function createWorkflowRouter(input: {
     if (!context || context.role !== 'student') {
       throw new HttpError(403, 'student_only', 'Student access is required.');
     }
+    await requireVerifiedStudentProfile(context.id);
     const body = resumePdfSchema.parse(request.body);
     const pdf = await generateResumePdf({
       fullName: body.fullName,
@@ -130,10 +135,7 @@ export function createWorkflowRouter(input: {
       throw new HttpError(403, 'student_only', 'Student access is required.');
     }
     const body = driveRegistrationSchema.parse(request.body);
-    const profile = await input.workflowRepository.getProfile(context.id);
-    if (!profile) {
-      throw new HttpError(409, 'profile_required', 'A complete student profile is required before registration.');
-    }
+    const profile = await requireVerifiedStudentProfile(context.id);
     const drive = (await input.workflowRepository.listDrives()).find(item => item.id === body.driveId);
     if (!drive) {
       throw new HttpError(404, 'drive_not_found', 'Drive was not found.');
@@ -163,6 +165,39 @@ export function createWorkflowRouter(input: {
       ...result,
       persistent: false,
     });
+  }));
+
+  router.post('/fpc/students/:userId/verification', authenticate, asyncRoute(async (request, response) => {
+    const context = request.authContext;
+    if (!context || !['fpc', 'admin'].includes(context.role)) {
+      throw new HttpError(403, 'verification_review_forbidden', 'FPC or admin access is required.');
+    }
+    if (!input.workflowRepository.reviewStudentVerification) {
+      throw new HttpError(503, 'verification_review_unavailable', 'Student verification is unavailable.');
+    }
+    const userId = z.string().uuid().parse(request.params.userId);
+    const schema = z.object({
+      status: z.enum(['verified', 'rejected']),
+      remarks: z.string().trim().max(2000).nullable().optional(),
+    }).strict();
+    const body = schema.parse(request.body);
+    const profile = await input.workflowRepository.getProfile(userId);
+    if (!profile) {
+      throw new HttpError(404, 'student_profile_not_found', 'Student profile was not found.');
+    }
+    if (
+      context.role === 'fpc' &&
+      !context.departmentCodes.includes(profile.departmentCode)
+    ) {
+      throw new HttpError(403, 'department_forbidden', 'You are not authorized for this department.');
+    }
+    await input.workflowRepository.reviewStudentVerification({
+      userId,
+      reviewerUserId: context.id,
+      status: body.status,
+      remarks: body.remarks ?? null,
+    });
+    response.status(200).json({ reviewed: true, status: body.status });
   }));
 
   router.post('/student/profile-corrections', authenticate, asyncRoute(async (request, response) => {
