@@ -19,6 +19,7 @@ export type StudentProfileRecord = {
   cgpa: number;
   activeBacklogs: number;
   verificationStatus: 'draft' | 'submitted' | 'verified' | 'rejected';
+  profileLocked?: boolean;
 };
 
 export type DriveRecord = {
@@ -55,5 +56,11 @@ export interface StudentWorkflowRepository {
     whatsapp: boolean;
     inApp: boolean;
     push: boolean;
+  }): Promise<void>;
+  reviewStudentVerification?(input: {
+    userId: string;
+    reviewerUserId: string;
+    status: 'verified' | 'rejected';
+    remarks: string | null;
   }): Promise<void>;
 }

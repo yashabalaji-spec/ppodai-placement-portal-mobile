@@ -36,7 +36,11 @@ test('mock attendance protects roles, scopes HOD reads, and rejects duplicate ba
   const app = express();
   app.use(express.json());
   app.use('/attendance', createMockAttendanceRouter({
-    authenticate: async (token: string) => USERS[token] ?? USERS.student,
+    authenticate: async (token: string) => {
+      const user = USERS[token];
+      if (!user) throw new AuthError(401, 'invalid_session', 'Unknown test token.');
+      return user;
+    },
   }, service));
   app.use((
     error: unknown,

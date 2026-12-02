@@ -9,12 +9,12 @@ import {
   Text,
   View,
 } from 'react-native';
+import { authApi } from '../../auth/AuthApi';
 import { DEPARTMENTS } from '../../types/auth';
 import {
   validateStudentRegistration,
   type StudentRegistrationInput,
 } from '../../domain/studentRegistration';
-import { authApi } from '../../services/authApi';
 import { colors } from '../../theme/colors';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';

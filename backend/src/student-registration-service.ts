@@ -1,12 +1,12 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { AuthError } from './auth-service.js';
+import { HttpError as AuthError } from './errors.js';
 import {
   createResetCode,
   hashOtp,
   matchesOtp,
 } from './domain/otp.js';
-import { hashPassword } from './domain/password.js';
+import { hashPassword } from './auth/password.js';
 import { isAllowedCollegeEmail } from './domain/studentRegistrationPolicy.js';
 import type { SmsOtpProvider } from './domain/smsOtpProvider.js';
 
@@ -128,12 +128,12 @@ export class StudentRegistrationService {
       );
       const existing = await client.query(
         `SELECT 1
-         FROM mobile_users account
-         WHERE account.identifier_normalized = $1
-            OR LOWER(BTRIM(account.email)) = $2
+         FROM users account
+         WHERE LOWER(BTRIM(account.identifier)) = $1
+            OR LOWER(BTRIM(COALESCE(account.email, ''))) = $2
             OR EXISTS (
               SELECT 1 FROM student_profiles profile
-              WHERE profile.student_number = $3
+              WHERE LOWER(BTRIM(profile.usn)) = $3
             )
          LIMIT 1`,
         [identifier.toLowerCase(), collegeEmail, identifier],
@@ -636,56 +636,82 @@ export class StudentRegistrationService {
         return { emailVerified, phoneVerified, activated: false };
       }
 
-      const user = await client.query<{ id: string }>(
-        `INSERT INTO mobile_users (
-           identifier, identifier_normalized, email, display_name, password_hash,
-           role_code, department_code, is_active, email_verified_at,
-           phone_verified_at, student_registration_id
-         )
-         VALUES (
-           $1, LOWER(BTRIM($1)), $2, $3, $4, 'student', $5, TRUE,
-           NOW(), NOW(), $6
-         )
-         RETURNING id`,
-        [
-          registration.identifier,
-          registration.college_email,
-          registration.full_name,
-          registration.password_hash,
-          registration.department_code,
-          registrationId,
-        ],
-      );
-      const userId = user.rows[0]?.id;
-      if (!userId) {
-        throw new Error('Student account activation failed.');
-      }
+      const userId = randomUUID();
+      const roleAssignmentId = randomUUID();
+      const verificationRequestId = randomUUID();
       await client.query(
-        `INSERT INTO student_profiles (
-           user_id, student_number, department_code, semester, batch_year, phone,
-           academic_data, personal_data, profile_locked, verification_status
+        `INSERT INTO users (
+           id, identifier, email, display_name, account_status
          )
-         VALUES (
-           $1, $2, $3, $4, $5, $6,
-           jsonb_build_object('degree', $7),
-           jsonb_build_object('personalEmail', $8),
-           TRUE, 'pending'
-         )`,
+         VALUES ($1, $2, $3, $4, 'active')`,
         [
           userId,
           registration.identifier,
-          registration.department_code,
-          registration.semester,
-          registration.batch_year,
-          registration.phone,
-          registration.degree,
-          registration.personal_email,
+          registration.college_email,
+          registration.full_name,
         ],
       );
       await client.query(
-        `INSERT INTO security_audit_events (user_id, event_type)
-         VALUES ($1, 'student_account_activated')`,
-        [userId],
+        `INSERT INTO user_credentials (user_id, password_hash)
+         VALUES ($1, $2)`,
+        [userId, registration.password_hash],
+      );
+      await client.query(
+        `INSERT INTO user_role_assignments (
+           id, user_id, role_code, assigned_by
+         )
+         VALUES ($1, $2, 'student', NULL)`,
+        [roleAssignmentId, userId],
+      );
+      await client.query(
+        `INSERT INTO user_role_departments (assignment_id, department_code)
+         VALUES ($1, $2)`,
+        [roleAssignmentId, registration.department_code],
+      );
+      await client.query(
+        `INSERT INTO student_profiles (
+           user_id, student_registration_id, usn, full_name, college_email,
+           personal_email, mobile, department_code, batch, admission_year,
+           ug_degree, semester, college_email_verified_at, phone_verified_at,
+           profile_locked, verification_status
+         )
+         VALUES (
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+           NOW(), NOW(), TRUE, 'submitted'
+         )`,
+        [
+          userId,
+          registrationId,
+          registration.identifier,
+          registration.full_name,
+          registration.college_email,
+          registration.personal_email,
+          registration.phone,
+          registration.department_code,
+          String(registration.batch_year),
+          registration.batch_year,
+          registration.degree,
+          registration.semester,
+        ],
+      );
+      await client.query(
+        `INSERT INTO student_verification_requests (
+           id, user_id, requested_by, status
+         )
+         VALUES ($1, $2, $2, 'submitted')`,
+        [verificationRequestId, userId],
+      );
+      await client.query(
+        `INSERT INTO auth_audit_events (
+           id, user_id, event_type, request_id, metadata
+         )
+         VALUES ($1, $2, 'student_registration_activated', $3, $4::jsonb)`,
+        [
+          randomUUID(),
+          userId,
+          registrationId,
+          JSON.stringify({ departmentCode: registration.department_code }),
+        ],
       );
       await client.query(
         'DELETE FROM student_registration_requests WHERE id = $1',
@@ -717,9 +743,13 @@ export class StudentRegistrationService {
     registrationId: string,
   ): Promise<StudentRegistrationProgress> {
     const result = await this.pool.query<{ identifier: string }>(
-      `SELECT identifier FROM mobile_users
-       WHERE student_registration_id = $1 AND is_active IS TRUE
-         AND email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL`,
+      `SELECT account.identifier
+       FROM student_profiles profile
+       JOIN users account ON account.id = profile.user_id
+       WHERE profile.student_registration_id = $1
+         AND profile.college_email_verified_at IS NOT NULL
+         AND profile.phone_verified_at IS NOT NULL
+         AND account.account_status = 'active'`,
       [registrationId],
     );
     const identifier = result.rows[0]?.identifier;

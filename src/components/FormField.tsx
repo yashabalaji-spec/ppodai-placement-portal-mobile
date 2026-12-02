@@ -4,6 +4,7 @@ import { colors } from '../theme/colors';
 
 type FormFieldProps = {
   label: string;
+  accessibilityLabel?: string;
   value: string;
   placeholder: string;
   onChangeText: (value: string) => void;
@@ -20,6 +21,7 @@ type FormFieldProps = {
 
 export function FormField({
   label,
+  accessibilityLabel,
   value,
   placeholder,
   onChangeText,

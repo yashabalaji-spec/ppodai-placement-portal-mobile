@@ -82,7 +82,7 @@ export function createMockHrRouter(
     try {
       response.status(201).json({
         evaluation: service.evaluate(
-          request.params.candidateId,
+          z.string().parse(request.params.candidateId),
           input.jobDescriptionId,
           request.authUser.id,
         ),
@@ -101,7 +101,7 @@ export function createMockHrRouter(
     try {
       response.json({
         candidate: service.transition(
-          request.params.candidateId,
+          z.string().parse(request.params.candidateId),
           input.stage,
           request.authUser.id,
         ),

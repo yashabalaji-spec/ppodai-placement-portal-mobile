@@ -11,12 +11,17 @@ import { requestContext } from './middleware/requestContext.js';
 import { asyncRoute } from './middleware/asyncRoute.js';
 import { createWorkflowRouter } from './workflows/routes.js';
 import type { StudentWorkflowRepository } from './workflows/types.js';
+import {
+  createStudentRegistrationRouter,
+  type StudentRegistrationServicePort,
+} from './auth/studentRegistrationRoutes.js';
 
 export function createApp(input: {
   config: AppConfig;
   authService: AuthService;
   repository: AuthRepository;
   workflowRepository: StudentWorkflowRepository;
+  studentRegistrationService?: StudentRegistrationServicePort;
 }): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -58,6 +63,16 @@ export function createApp(input: {
       config: input.config,
     }),
   );
+  if (input.studentRegistrationService) {
+    app.use(
+      '/api/v1',
+      createStudentRegistrationRouter({
+        service: input.studentRegistrationService,
+        repository: input.repository,
+        config: input.config,
+      }),
+    );
+  }
   app.use(
     '/api/v1',
     createWorkflowRouter({

@@ -1034,6 +1034,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
       throw new AuthError(400, 'invalid_reminder_policy', 'Reminder count must be between zero and three.');
     }
     const offsets = reminderOffsetsForCount(body.data.reminderCount);
+    const driveId = z.string().uuid().parse(request.params.driveId);
     const result = await pool.query(
       `INSERT INTO drive_reminder_policies
          (drive_id, reminder_count, reminder_offsets_hours, updated_by)
@@ -1046,12 +1047,12 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
              updated_by = EXCLUDED.updated_by,
              updated_at = NOW()
        RETURNING drive_id, reminder_count, reminder_offsets_hours, updated_at`,
-      [request.params.driveId, body.data.reminderCount, offsets, request.authUser.id],
+      [driveId, body.data.reminderCount, offsets, request.authUser.id],
     );
     if (!result.rows[0]) {
       throw new AuthError(404, 'drive_not_found', 'The placement drive was not found.');
     }
-    await audit(pool, request.authUser.id, 'drive_reminder_policy_updated', 'placement_drive', request.params.driveId, {
+    await audit(pool, request.authUser.id, 'drive_reminder_policy_updated', 'placement_drive', driveId, {
       reminderCount: body.data.reminderCount,
     });
     response.json({ policy: result.rows[0] });
@@ -1253,6 +1254,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
     if (!body.success) {
       throw new AuthError(400, 'acceptance_required', 'Explicit acceptance is required.');
     }
+    const bondId = z.string().uuid().parse(request.params.bondId);
     const result = await pool.query(
       `INSERT INTO placement_bond_acceptances (bond_id, user_id, accepted)
        SELECT bond.id, $2, TRUE
@@ -1262,7 +1264,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
        WHERE bond.id = $1
        ON CONFLICT (bond_id, user_id) DO NOTHING
        RETURNING bond_id, user_id, accepted, accepted_at`,
-      [request.params.bondId, request.authUser.id],
+      [bondId, request.authUser.id],
     );
     if (!result.rows[0]) {
       const current = await pool.query(
@@ -1272,7 +1274,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
          JOIN drive_registrations registration
            ON registration.drive_id = bond.drive_id AND registration.user_id = acceptance.user_id
          WHERE acceptance.bond_id = $1 AND acceptance.user_id = $2`,
-        [request.params.bondId, request.authUser.id],
+        [bondId, request.authUser.id],
       );
       if (!current.rows[0]) {
         throw new AuthError(404, 'bond_not_found', 'No bond is available for this application.');
@@ -1280,7 +1282,7 @@ export function createPlacementRouter(pool: Pool, auth: AuthService): Router {
       response.json({ acceptance: current.rows[0] });
       return;
     }
-    await audit(pool, request.authUser.id, 'placement_bond_accepted', 'placement_bond', request.params.bondId);
+    await audit(pool, request.authUser.id, 'placement_bond_accepted', 'placement_bond', bondId);
     response.status(201).json({ acceptance: result.rows[0] });
   }));
 

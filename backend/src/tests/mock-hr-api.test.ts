@@ -77,7 +77,9 @@ test('mock HR workflow enforces roles and supports deterministic evaluation and 
     assert.equal(jobResponse.status, 201);
     const job = await jobResponse.json() as { job: { id: string } };
 
-    const candidateId = list.candidates[0].id;
+    const candidate = list.candidates[0];
+    assert.ok(candidate);
+    const candidateId = candidate.id;
     const evaluationResponse = await fetch(`${baseUrl}/candidates/${candidateId}/evaluations`, {
       method: 'POST',
       headers: {
@@ -96,7 +98,9 @@ test('mock HR workflow enforces roles and supports deterministic evaluation and 
     assert.equal(evaluation.evaluation.eligible, true);
     assert.ok(evaluation.evaluation.totalScore >= 0 && evaluation.evaluation.totalScore <= 100);
 
-    const ineligibleCandidateId = list.candidates[1].id;
+    const ineligibleCandidate = list.candidates[1];
+    assert.ok(ineligibleCandidate);
+    const ineligibleCandidateId = ineligibleCandidate.id;
     const ineligibleEvaluationResponse = await fetch(
       `${baseUrl}/candidates/${ineligibleCandidateId}/evaluations`,
       {

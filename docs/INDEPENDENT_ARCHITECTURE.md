@@ -74,7 +74,7 @@ The authentication foundation implements only the ten-role allowlist, one assign
 
 ## Proposed API contract inventory
 
-Prefix all new routes with `/v1`. Exact fields, error codes, pagination, idempotency behavior, and response schemas belong in an OpenAPI document before parallel client/server development. All write routes validate input server-side and return stable error codes; IDs are opaque and ownership is checked on every read/write.
+The implemented backend currently prefixes routes with `/api/v1`; the table below remains a broader design target. Exact fields, error codes, pagination, idempotency behavior, and response schemas belong in an OpenAPI document before expanding the contract. All write routes validate input server-side and return stable error codes; IDs are opaque and ownership is checked on every read/write.
 
 | API group | Proposed endpoints | Server behavior |
 |---|---|---|

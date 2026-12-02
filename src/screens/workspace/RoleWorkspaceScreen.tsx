@@ -23,7 +23,7 @@ const ROLE_LABELS = {
 } as const;
 
 
-type Props = NativeStackScreenProps<RootStackParamList, 'RoleWorkspace'>;
+type Props = NativeStackScreenProps<RootStackParamList, keyof RootStackParamList>;
 
 export function RoleWorkspaceScreen({ navigation }: Props) {
   const { user, signOut, logoutNotice } = useAuth();

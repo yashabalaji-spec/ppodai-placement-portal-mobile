@@ -94,7 +94,7 @@ export function createMockAttendanceRouter(
     try {
       const department = departmentScope(request.authUser);
       response.json({
-        records: service.list(request.params.driveId, department),
+        records: service.list(z.string().parse(request.params.driveId), department),
         source: 'in_memory_mock_repository',
       });
     } catch (error) {
@@ -109,7 +109,7 @@ export function createMockAttendanceRouter(
       const input = scanSchema.parse(request.body);
       try {
         response.status(201).json({
-          record: service.scan(request.params.driveId, input.barcode, request.authUser.id),
+          record: service.scan(z.string().parse(request.params.driveId), input.barcode, request.authUser.id),
           source: 'in_memory_mock_repository',
         });
       } catch (error) {
@@ -126,7 +126,7 @@ export function createMockAttendanceRouter(
       try {
         response.json({
           record: service.correct(
-            request.params.recordId,
+            z.string().parse(request.params.recordId),
             input.status,
             input.reason,
             request.authUser.id,
@@ -151,7 +151,7 @@ export function createMockAttendanceRouter(
           .setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
           .setHeader('Content-Disposition', 'attachment; filename="mock-attendance.xlsx"')
           .setHeader('Cache-Control', 'no-store')
-          .send(service.export(request.params.driveId, department));
+          .send(service.export(z.string().parse(request.params.driveId), department));
       } catch (error) {
         mapAttendanceError(error);
       }
