@@ -223,7 +223,7 @@ describe('attendance API authorization and department scope', () => {
     };
   }
 
-  it('denies attendance access to students and makes principal attendance read-only', async () => {
+  it('denies attendance access to students, principal, placement dean, and HOD', async () => {
     const scanAttendance = vi.spyOn(workflowRepository, 'scanAttendance');
     const correctAttendance = vi.spyOn(workflowRepository, 'correctAttendance');
     const student = createAuthenticatedApp(makeContext('student', ['CSE']));
@@ -231,31 +231,20 @@ describe('attendance API authorization and department scope', () => {
       .get('/api/v1/attendance/drives')
       .set('Authorization', `Bearer ${student.token}`)).status).toBe(403);
 
-    const principal = createAuthenticatedApp(makeContext('principal'));
-    const read = await request(principal.app)
-      .get('/api/v1/attendance/drives')
-      .set('Authorization', `Bearer ${principal.token}`);
-    expect(read.status).toBe(200);
-
-    const scan = await request(principal.app)
-      .post(`/api/v1/attendance/drives/${driveId}/scans`)
-      .set('Authorization', `Bearer ${principal.token}`)
-      .send({ barcode: '1GA21CS001' });
-    expect(scan.status).toBe(403);
-
-    const correction = await request(principal.app)
-      .patch(`/api/v1/attendance/records/${recordId}`)
-      .set('Authorization', `Bearer ${principal.token}`)
-      .send({ status: 'yes', reason: 'Verified against entry log' });
-    expect(correction.status).toBe(403);
+    for (const role of ['principal', 'placement_dean', 'hod'] as const) {
+      const denied = createAuthenticatedApp(makeContext(role, role === 'hod' ? ['CSE'] : []));
+      expect((await request(denied.app)
+        .get('/api/v1/attendance/drives')
+        .set('Authorization', `Bearer ${denied.token}`)).status).toBe(403);
+    }
     expect(scanAttendance).not.toHaveBeenCalled();
     expect(correctAttendance).not.toHaveBeenCalled();
     scanAttendance.mockRestore();
     correctAttendance.mockRestore();
   });
 
-  it('passes only the HOD assigned department to attendance reads and writes', async () => {
-    const appContext = createAuthenticatedApp(makeContext('hod', ['CSE']));
+  it('passes only the PCC assigned department to attendance reads and writes', async () => {
+    const appContext = createAuthenticatedApp(makeContext('pcc', ['CSE']));
     const listDrives = vi.spyOn(workflowRepository, 'listAttendanceDrives');
     const listRecords = vi.spyOn(workflowRepository, 'listAttendanceRecords');
     const scanAttendance = vi.spyOn(workflowRepository, 'scanAttendance');

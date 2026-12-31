@@ -35,6 +35,8 @@ export const studentProfileSchema = z.object({
   tenthPercentage: z.number().min(0).max(100).nullable().optional(),
   twelfthPercentage: z.number().min(0).max(100).nullable().optional(),
   careerSummary: z.string().trim().max(3000).optional(),
+  diplomaQualification: z.record(z.string(), z.unknown()).optional(),
+  careerExperience: z.record(z.string(), z.unknown()).optional(),
   address: z.string().trim().max(500).optional(),
   cgpa: z.number().min(0).max(10),
   activeBacklogs: z.number().int().min(0).max(20),
@@ -58,6 +60,8 @@ export const studentProfilePatchSchema = z.object({
     personalEmail: z.string().trim().email().max(254).or(z.literal('')).nullable().optional(),
   }).strict().optional(),
   careerSummary: z.string().trim().max(3000).nullable().optional(),
+  diplomaQualification: z.record(z.string(), z.unknown()).optional(),
+  careerExperience: z.record(z.string(), z.unknown()).optional(),
   links: z.object({
     github: z.string().trim().url().max(2048).or(z.literal('')).optional(),
     linkedin: z.string().trim().url().max(2048).or(z.literal('')).optional(),
