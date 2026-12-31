@@ -314,7 +314,7 @@ describe('role-specific placement workspace', () => {
   test.each([
     ['admin', 'Manage drives'],
     ['faculty_mgmt', 'Placement overview'],
-    ['principal', 'Attendance records'],
+    ['principal', 'Placement overview'],
     ['placement_dean', 'Manage drives'],
     ['hod', 'Profile correction requests'],
     ['pcc', 'Placement analytics'],

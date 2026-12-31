@@ -87,6 +87,8 @@ export function createWorkflowRouter(input: {
       tenthPercentage: body.tenthPercentage,
       twelfthPercentage: body.twelfthPercentage,
       careerSummary: body.careerSummary,
+      diplomaQualification: body.diplomaQualification,
+      careerExperience: body.careerExperience,
       cgpa: body.cgpa,
       activeBacklogs: body.activeBacklogs,
       verificationStatus: existingProfile?.verificationStatus ?? 'draft',
@@ -813,11 +815,11 @@ export function createWorkflowRouter(input: {
 
   router.get('/attendance/drives', authenticate, asyncRoute(async (request, response) => {
     const context = request.authContext;
-    const allowedRoles = ['admin', 'principal', 'placement_dean', 'hod', 'pcc'];
+    const allowedRoles = ['admin', 'pcc'];
     if (!context || !allowedRoles.includes(context.role)) {
       throw new HttpError(403, 'attendance_forbidden', 'Attendance access is not permitted for this role.');
     }
-    const departmentScoped = context.role === 'hod' || context.role === 'pcc';
+    const departmentScoped = context.role === 'pcc';
     if (departmentScoped && context.departmentCodes.length === 0) {
       throw new HttpError(403, 'department_unassigned', 'This account has no assigned department.');
     }
@@ -829,11 +831,11 @@ export function createWorkflowRouter(input: {
 
   router.get('/attendance/drives/:driveId/records', authenticate, asyncRoute(async (request, response) => {
     const context = request.authContext;
-    const allowedRoles = ['admin', 'principal', 'placement_dean', 'hod', 'pcc'];
+    const allowedRoles = ['admin', 'pcc'];
     if (!context || !allowedRoles.includes(context.role)) {
       throw new HttpError(403, 'attendance_forbidden', 'Attendance access is not permitted for this role.');
     }
-    const departmentScoped = context.role === 'hod' || context.role === 'pcc';
+    const departmentScoped = context.role === 'pcc';
     if (departmentScoped && context.departmentCodes.length === 0) {
       throw new HttpError(403, 'department_unassigned', 'This account has no assigned department.');
     }
@@ -846,11 +848,11 @@ export function createWorkflowRouter(input: {
 
   router.post('/attendance/drives/:driveId/scans', authenticate, asyncRoute(async (request, response) => {
     const context = request.authContext;
-    const allowedRoles = ['admin', 'placement_dean', 'hod', 'pcc'];
+    const allowedRoles = ['admin', 'pcc'];
     if (!context || !allowedRoles.includes(context.role)) {
       throw new HttpError(403, 'attendance_forbidden', 'Attendance access is not permitted for this role.');
     }
-    const departmentScoped = context.role === 'hod' || context.role === 'pcc';
+    const departmentScoped = context.role === 'pcc';
     if (departmentScoped && context.departmentCodes.length === 0) {
       throw new HttpError(403, 'department_unassigned', 'This account has no assigned department.');
     }
@@ -868,11 +870,11 @@ export function createWorkflowRouter(input: {
 
   router.patch('/attendance/records/:recordId', authenticate, asyncRoute(async (request, response) => {
     const context = request.authContext;
-    const allowedRoles = ['admin', 'placement_dean', 'hod', 'pcc'];
+    const allowedRoles = ['admin', 'pcc'];
     if (!context || !allowedRoles.includes(context.role)) {
       throw new HttpError(403, 'attendance_forbidden', 'Attendance access is not permitted for this role.');
     }
-    const departmentScoped = context.role === 'hod' || context.role === 'pcc';
+    const departmentScoped = context.role === 'pcc';
     if (departmentScoped && context.departmentCodes.length === 0) {
       throw new HttpError(403, 'department_unassigned', 'This account has no assigned department.');
     }

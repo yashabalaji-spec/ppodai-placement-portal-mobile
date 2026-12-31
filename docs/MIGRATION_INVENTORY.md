@@ -17,6 +17,8 @@ These are mobile-backend migration files, not website migrations. The current ba
 | `backend/src/db/migrations/003_student_self_registration.sql` | Pending student signup, email/phone verification state and keyed per-destination delivery limits; no account is created until both contact checks pass. |
 | `backend/src/db/migrations/004_mobile_workflow_contract.sql` | Additive mobile workflow schema required by the active PostgreSQL-backed placement and profile API. |
 | `backend/src/db/migrations/005_profile_resume_drive_completion.sql` | Career-summary and 10th/12th marks, optional drive eligibility/bond terms, bond acceptance timestamp, and hashed single-use resume-download tokens. Added during patch integration; not applied in this work. |
+| `backend/src/db/migrations/006_notification_email_queue.sql` | Recipient-level email queue, retries and duplicate-delivery prevention. |
+| `backend/src/db/migrations/007_profile_completion_fields.sql` | Diploma and career-experience JSON fields plus personal/academic profile JSON storage. |
 
 ## Existing source inventory and migration disposition
 

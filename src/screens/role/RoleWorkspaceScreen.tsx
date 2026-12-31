@@ -97,16 +97,13 @@ const ROLE_MENUS: Record<Role, MenuItem[]> = {
   faculty_mgmt: [{ key: 'analytics', title: 'Placement overview' }],
   principal: [
     { key: 'analytics', title: 'Placement overview' },
-    { key: 'attendance', title: 'Attendance records' },
   ],
   placement_dean: [
     { key: 'analytics', title: 'Placement overview' },
     { key: 'company-drives', title: 'Manage drives' },
-    { key: 'attendance', title: 'Attendance check-in' },
   ],
   hod: [
     { key: 'hod-review', title: 'Profile correction requests' },
-    { key: 'attendance', title: 'Department attendance' },
   ],
   pcc: [
     { key: 'analytics', title: 'Placement analytics' },
@@ -257,6 +254,8 @@ function AuthenticatedRoleWorkspace({
   const [mastersSpecialization, setMastersSpecialization] = useState('');
   const [tenthPercentage, setTenthPercentage] = useState('');
   const [twelfthPercentage, setTwelfthPercentage] = useState('');
+  const [diplomaQualification, setDiplomaQualification] = useState('');
+  const [careerExperience, setCareerExperience] = useState('');
   const [careerSummary, setCareerSummary] = useState('');
   const [technicalSkills, setTechnicalSkills] = useState('');
   const [portfolioDrafts, setPortfolioDrafts] = useState<PortfolioDraft[]>([]);
@@ -336,6 +335,8 @@ function AuthenticatedRoleWorkspace({
           setMastersSpecialization(String(result.profile.academic_data.mastersSpecialization ?? ''));
           setTenthPercentage(result.profile.tenth_percentage == null ? '' : String(result.profile.tenth_percentage));
           setTwelfthPercentage(result.profile.twelfth_percentage == null ? '' : String(result.profile.twelfth_percentage));
+          setDiplomaQualification(String(result.profile.academic_data.diplomaQualification ?? ''));
+          setCareerExperience(String(result.profile.personal_data.careerExperience ?? ''));
           setCareerSummary(result.profile.career_summary);
           setGithubUrl(result.profile.links.github ?? '');
           setLinkedinUrl(result.profile.links.linkedin ?? '');
@@ -675,6 +676,8 @@ function AuthenticatedRoleWorkspace({
         twelfthPercentage: twelfth,
       },
       careerSummary: careerSummary.trim() || null,
+      diplomaQualification: { qualification: diplomaQualification.trim() },
+      careerExperience: { details: careerExperience.trim() },
     };
     if (profileCgpa.trim()) {
       updates.cgpa = Number(profileCgpa);
@@ -1201,6 +1204,16 @@ function AuthenticatedRoleWorkspace({
         style={styles.input}
         value={mastersSpecialization}
       />
+      <Text style={styles.label}>Diploma qualification</Text>
+      <TextInput
+        accessibilityLabel="Diploma qualification"
+        editable={!profile?.profile_locked}
+        multiline
+        onChangeText={setDiplomaQualification}
+        placeholder="Diploma course, institution, year and result"
+        style={[styles.input, styles.multiline]}
+        value={diplomaQualification}
+      />
       <Text style={styles.label}>10th percentage</Text>
       <TextInput
         accessibilityLabel="10th percentage"
@@ -1228,6 +1241,16 @@ function AuthenticatedRoleWorkspace({
         placeholder="A short summary of your academic and career interests"
         style={[styles.input, styles.multiline]}
         value={careerSummary}
+      />
+      <Text style={styles.label}>Career experience</Text>
+      <TextInput
+        accessibilityLabel="Career experience"
+        editable={!profile?.profile_locked}
+        multiline
+        onChangeText={setCareerExperience}
+        placeholder="Jobs, internships, project experience and responsibilities"
+        style={[styles.input, styles.multiline]}
+        value={careerExperience}
       />
       <Text style={styles.label}>GitHub profile</Text>
       <TextInput
@@ -2362,7 +2385,7 @@ function AuthenticatedRoleWorkspace({
       )) : <Text style={styles.muted}>No notification delivery records are available.</Text>;
     }
     if (activeSection === 'attendance') {
-      const canManageAttendance = ['admin', 'placement_dean', 'pcc', 'hod'].includes(role);
+      const canManageAttendance = ['admin', 'pcc'].includes(role);
       return (
         <>
           <View style={styles.card}>

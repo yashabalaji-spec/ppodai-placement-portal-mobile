@@ -25,6 +25,10 @@ export type StudentProfileRecord = {
   tenthPercentage?: number | null;
   twelfthPercentage?: number | null;
   careerSummary?: string;
+  diplomaQualification?: Record<string, unknown>;
+  careerExperience?: Record<string, unknown>;
+  personalData?: Record<string, unknown>;
+  academicData?: Record<string, unknown>;
   cgpa: number;
   activeBacklogs: number;
   previousBacklogs?: number;
@@ -59,6 +63,8 @@ export type StudentProfilePatch = {
     twelfthPercentage?: number | null;
   };
   careerSummary?: string | null;
+  diplomaQualification?: Record<string, unknown>;
+  careerExperience?: Record<string, unknown>;
   links?: { github?: string; linkedin?: string };
   portfolioEntries?: Array<{
     id?: string;

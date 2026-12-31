@@ -348,10 +348,18 @@ function toStudentProfile(value: unknown): StudentProfile {
       mastersSpecialization: value.mastersSpecialization ?? '',
       tenthPercentage: value.tenthPercentage ?? null,
       twelfthPercentage: value.twelfthPercentage ?? null,
+      diplomaQualification:
+        typeof value.diplomaQualification === 'object' && value.diplomaQualification !== null
+          ? String((value.diplomaQualification as Record<string, unknown>).qualification ?? '')
+          : '',
     },
     personal_data: {
       address: value.address ?? '',
       personalEmail: value.personalEmail ?? '',
+      careerExperience:
+        typeof value.careerExperience === 'object' && value.careerExperience !== null
+          ? String((value.careerExperience as Record<string, unknown>).details ?? '')
+          : '',
     },
     profile_locked: value.profileLocked === true,
     verification_status: String(value.verificationStatus ?? 'draft'),

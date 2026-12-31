@@ -24,6 +24,7 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
              p.tenth_percentage, p.twelfth_percentage, p.career_summary,
              p.active_backlogs, p.previous_backlogs, p.semester,
              p.github_url, p.linkedin_url, p.verification_status, p.profile_locked,
+             p.diploma_qualification, p.career_experience, p.personal_data, p.academic_data,
              u.identifier, u.display_name, u.email,
              COALESCE((
                SELECT jsonb_agg(jsonb_build_object(
@@ -52,6 +53,10 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
       tenthPercentage: row.tenth_percentage == null ? null : Number(row.tenth_percentage),
       twelfthPercentage: row.twelfth_percentage == null ? null : Number(row.twelfth_percentage),
       careerSummary: row.career_summary ?? undefined,
+      diplomaQualification: row.diploma_qualification ?? {},
+      careerExperience: row.career_experience ?? {},
+      personalData: row.personal_data ?? {},
+      academicData: row.academic_data ?? {},
       cgpa: Number(row.cgpa ?? 0), activeBacklogs: Number(row.active_backlogs),
       previousBacklogs: Number(row.previous_backlogs ?? 0),
       semester: row.semester == null ? null : Number(row.semester),
@@ -93,6 +98,10 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
           career_summary = CASE WHEN $26::boolean THEN NULLIF($27, '') ELSE career_summary END,
           github_url = CASE WHEN $28::boolean THEN NULLIF($29, '') ELSE github_url END,
           linkedin_url = CASE WHEN $30::boolean THEN NULLIF($31, '') ELSE linkedin_url END,
+          diploma_qualification = CASE WHEN $32::boolean THEN $33::jsonb ELSE diploma_qualification END,
+          career_experience = CASE WHEN $34::boolean THEN $35::jsonb ELSE career_experience END,
+          personal_data = CASE WHEN $36::boolean THEN $37::jsonb ELSE personal_data END,
+          academic_data = CASE WHEN $38::boolean THEN $39::jsonb ELSE academic_data END,
           updated_at = NOW()
         WHERE user_id = $1
       `, [
@@ -112,6 +121,10 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
         patch.careerSummary !== undefined, patch.careerSummary ?? '',
         patch.links?.github !== undefined, patch.links?.github ?? '',
         patch.links?.linkedin !== undefined, patch.links?.linkedin ?? '',
+        patch.diplomaQualification !== undefined, JSON.stringify(patch.diplomaQualification ?? {}),
+        patch.careerExperience !== undefined, JSON.stringify(patch.careerExperience ?? {}),
+        patch.personalData !== undefined, JSON.stringify(patch.personalData ?? {}),
+        patch.academicData !== undefined, JSON.stringify(patch.academicData ?? {}),
       ]);
 
       const deletedIds = patch.deletedPortfolioEntryIds ?? [];
@@ -182,8 +195,9 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
           user_id, usn, full_name, date_of_birth, gender, address, college_email, personal_email, mobile,
           department_code, batch, admission_year, graduation_year, ug_degree,
           masters_degree, masters_specialization, cgpa, active_backlogs,
-          tenth_percentage, twelfth_percentage, career_summary, verification_status, profile_locked
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'submitted',TRUE)
+          tenth_percentage, twelfth_percentage, career_summary,
+          diploma_qualification, career_experience, verification_status, profile_locked
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,'submitted',TRUE)
         ON CONFLICT (user_id) DO UPDATE SET
           usn=EXCLUDED.usn, full_name=EXCLUDED.full_name, date_of_birth=EXCLUDED.date_of_birth,
           gender=EXCLUDED.gender, address=EXCLUDED.address, college_email=EXCLUDED.college_email,
@@ -196,6 +210,8 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
           tenth_percentage=EXCLUDED.tenth_percentage,
           twelfth_percentage=EXCLUDED.twelfth_percentage,
           career_summary=EXCLUDED.career_summary,
+          diploma_qualification=EXCLUDED.diploma_qualification,
+          career_experience=EXCLUDED.career_experience,
           profile_locked=TRUE, updated_at=NOW()
       `, [profile.userId, profile.usn, profile.fullName, profile.dateOfBirth ?? null,
         profile.gender ?? null, profile.address ?? null, profile.collegeEmail,
@@ -203,7 +219,9 @@ export class PgStudentWorkflowRepository implements StudentWorkflowRepository {
         profile.batch, profile.admissionYear, profile.graduationYear ?? null,
         profile.ugDegree, profile.mastersDegree ?? null, profile.mastersSpecialization ?? null,
         profile.cgpa, profile.activeBacklogs, profile.tenthPercentage ?? null,
-        profile.twelfthPercentage ?? null, profile.careerSummary ?? null]);
+        profile.twelfthPercentage ?? null, profile.careerSummary ?? null,
+        JSON.stringify(profile.diplomaQualification ?? {}),
+        JSON.stringify(profile.careerExperience ?? {})]);
       const pending = await client.query(`SELECT 1 FROM student_verification_requests WHERE user_id=$1 AND status='submitted' LIMIT 1`, [profile.userId]);
       if (!pending.rowCount) {
         await client.query(`INSERT INTO student_verification_requests (id,user_id,requested_by,status) VALUES ($1,$2,$2,'submitted')`, [randomUUID(), profile.userId]);
