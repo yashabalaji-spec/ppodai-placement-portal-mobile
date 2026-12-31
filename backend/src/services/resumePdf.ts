@@ -13,37 +13,98 @@ export type ResumePdfInput = {
   achievements: string[];
   github?: string;
   linkedin?: string;
+  studentNumber?: string;
+  department?: string;
 };
 
 export async function generateResumePdf(input: ResumePdfInput): Promise<Uint8Array> {
   const document = await PDFDocument.create();
   const font = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
-  const page = document.addPage([595, 842]);
-  let y = 800;
+  const pageWidth = 595;
+  const pageHeight = 842;
+  const margin = 48;
+  const maxTextWidth = pageWidth - margin * 2;
+  let page = document.addPage([pageWidth, pageHeight]);
+  let y = pageHeight - margin;
 
-  const draw = (text: string, size = 11, isBold = false) => {
-    const clean = text.replace(/[^\x20-\x7E]/g, '').slice(0, 120);
-    if (y < 40) return;
-    page.drawText(clean, { x: 50, y, size, font: isBold ? bold : font });
-    y -= size + 8;
+  const safeText = (value: string) => value
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const nextPageIfNeeded = (size: number) => {
+    if (y - size < margin) {
+      page = document.addPage([pageWidth, pageHeight]);
+      y = pageHeight - margin;
+    }
   };
 
-  draw(input.fullName, 20, true);
+  const draw = (value: string, size = 11, isBold = false) => {
+    const clean = safeText(value);
+    if (!clean) return;
+    const selectedFont = isBold ? bold : font;
+    const words = clean.split(' ');
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (selectedFont.widthOfTextAtSize(candidate, size) <= maxTextWidth) {
+        line = candidate;
+        continue;
+      }
+      if (line) lines.push(line);
+      if (selectedFont.widthOfTextAtSize(word, size) <= maxTextWidth) {
+        line = word;
+      } else {
+        let segment = '';
+        for (const character of word) {
+          if (selectedFont.widthOfTextAtSize(segment + character, size) > maxTextWidth) {
+            if (segment) lines.push(segment);
+            segment = character;
+          } else {
+            segment += character;
+          }
+        }
+        line = segment;
+      }
+    }
+    if (line) lines.push(line);
+    for (const wrappedLine of lines) {
+      nextPageIfNeeded(size);
+      page.drawText(wrappedLine, {
+        x: margin,
+        y,
+        size,
+        font: selectedFont,
+      });
+      y -= size + 5;
+    }
+  };
+
+  const section = (title: string, items: string[]) => {
+    const presentItems = items.map(safeText).filter(Boolean);
+    if (!presentItems.length) return;
+    y -= 6;
+    draw(title, 14, true);
+    presentItems.forEach(item => draw(`- ${item}`, 10));
+  };
+
+  draw(input.fullName, 22, true);
+  draw([input.studentNumber, input.department].filter(Boolean).join(' | '), 10);
   draw(`${input.email} | ${input.mobile}`, 10);
-  draw(input.summary, 11);
-  draw('Education', 14, true);
-  draw(input.education, 11);
-  draw('Skills', 14, true);
-  draw(input.skills.join(', ') || 'None', 11);
-  draw('Projects', 14, true);
-  input.projects.forEach(item => draw(`- ${item}`, 10));
-  draw('Internships', 14, true);
-  input.internships.forEach(item => draw(`- ${item}`, 10));
-  draw('Certifications', 14, true);
-  input.certifications.forEach(item => draw(`- ${item}`, 10));
-  draw('Achievements', 14, true);
-  input.achievements.forEach(item => draw(`- ${item}`, 10));
+  if (input.summary.trim()) {
+    y -= 8;
+    draw('Profile', 14, true);
+    draw(input.summary, 11);
+  }
+  section('Education', input.education.split(/\r?\n/));
+  section('Skills', input.skills);
+  section('Projects', input.projects);
+  section('Internships', input.internships);
+  section('Certifications', input.certifications);
+  section('Achievements', input.achievements);
   if (input.github) draw(`GitHub: ${input.github}`, 9);
   if (input.linkedin) draw(`LinkedIn: ${input.linkedin}`, 9);
 

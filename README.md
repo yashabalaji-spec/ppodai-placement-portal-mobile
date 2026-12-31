@@ -1,6 +1,6 @@
 # GAT PPODAI Mobile
 
-Independent React Native Community CLI app with a separate Express/TypeScript API and PostgreSQL database. The mobile app does not use the PPODAI website's API, database, authentication, sessions, or source code. No website data is included.
+Independent React Native Community CLI app with a separate Express/TypeScript API. PostgreSQL owns authentication and all non-HR placement workflows; MongoDB Atlas owns HR recruitment records. The mobile app does not use the PPODAI website's API, database, authentication, sessions, or source code. No website data is included.
 
 ## Requirements
 
@@ -100,7 +100,11 @@ Backend variables are documented with placeholders in [backend/.env.example](./b
 | `TRUST_PROXY` | Enable only when deployed behind a configured trusted proxy |
 | `AUTH_LOGIN_RATE_LIMIT` | Login attempts per IP per 15-minute window |
 | `AUTH_RESET_RATE_LIMIT` | Reset requests per IP per hour |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Optional mail delivery settings; password reset returns unavailable until all required SMTP settings are configured |
+| `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Required together to enable real SMTP delivery; configure in backend environment/secret storage, never the mobile app |
+| `SMTP_PORT` | Optional SMTP port; defaults to `587` |
+| `SMTP_SECURE` | Optional implicit TLS setting; `false` for STARTTLS, `true` for implicit TLS |
+| `SMTP_REQUIRE_TLS` | Optional; defaults to `true` and is mandatory in production |
+| `HR_MONGODB_URI`, `HR_MONGODB_DATABASE` | Optional paired, TLS-enabled MongoDB Atlas settings for HR-only recruitment records; never place these in the mobile app |
 
 Mobile configuration is only `API_BASE_URL` in the root `.env.example`. The mobile binary contains no backend signing/database secrets; refresh tokens are stored using the OS secure credential store.
 
@@ -119,7 +123,7 @@ All endpoints are under `/api/v1`:
 | `GET /departments/:departmentCode` | Return department metadata only when authorized by role and department scope |
 | `GET /health` | Development/operations check of API and database connectivity |
 
-The current permission model assigns exactly one role per user. HOD, PCC, FPC, SPC, and Student accounts require an explicit assignment to one or more of the twelve approved departments. No legacy website branch mapping is applied. All role workspaces are placeholders, not dashboards.
+The current permission model assigns exactly one role per user. HOD, PCC, FPC, SPC, and Student accounts require an explicit assignment to one or more of the twelve approved departments. No legacy website branch mapping is applied. Role workspaces use the active authenticated API; PostgreSQL manages student profiles, companies, drives, eligibility, applications, resumes, and staff invitations. HR recruitment data is isolated in MongoDB Atlas.
 
 ## Validation
 
@@ -132,4 +136,31 @@ npm run typecheck
 npm test
 ```
 
-See the [master feature-parity tracker](./docs/FEATURE_PARITY_TRACKER.md), [migration inventory](./docs/MIGRATION_INVENTORY.md), and [independent architecture plan](./docs/INDEPENDENT_ARCHITECTURE.md).
+See the [historical feature-parity audit](./docs/FEATURE_PARITY_TRACKER.md), [migration inventory](./docs/MIGRATION_INVENTORY.md), and [independent architecture plan](./docs/INDEPENDENT_ARCHITECTURE.md).
+
+## Neon PostgreSQL development database
+
+The non-HR backend uses PostgreSQL. The configured development database is the Neon project branch named `ppodai-development` (database `neondb`). Do not point local development at the production branch.
+
+1. Copy `backend/.env.example` to `backend/.env`.
+2. In the Neon console, open project `still-art-23153567`, select branch `ppodai-development`, and copy its connection string. Put that value in `DATABASE_URL`. Keep `DATABASE_SSL=true` for Neon.
+3. Generate three different secrets for `JWT_ACCESS_SECRET`, `TOKEN_HASH_SECRET`, and `STUDENT_REGISTRATION_OTP_HMAC_KEY` (for example, use `openssl rand -base64 32` three times).
+4. Install backend dependencies from the `backend` directory with `npm ci`.
+5. Run `npm run migrate:status` to verify the migration ledger before applying reviewed pending migrations. Migration `005_profile_resume_drive_completion.sql` adds profile/resume-download fields and optional drive eligibility/bond fields; it has not been applied as part of the patch integration.
+6. Start the API with `npm run dev`.
+7. For the Android emulator, keep the mobile app's root `.env` `API_BASE_URL` set to `http://10.0.2.2:4000/api/v1`. For a physical phone, use the development computer's LAN IP address instead.
+
+Never commit `backend/.env` or put a real Neon connection string in a shared ZIP or source repository. Email delivery and live database behavior require approved development configuration. Do not run migrations or seeders against production. HR remains outside this PostgreSQL integration.
+
+## Development workflow walkthrough
+
+This project does not create PGlite databases, demo accounts, or demo drives automatically. Use only the approved `ppodai-development` database branch and configured MongoDB Atlas development database.
+
+1. Review migration status and confirm the development target before applying any pending migration. The patch integration added migration `005_profile_resume_drive_completion.sql`; it has not been applied here.
+2. For the supplied demo roster, keep `backend/.demo-users.local.json` private and ignored. `npm run seed:demo` performs a read-only preview; writes require the explicit `npm run seed:demo -- --execute` command. The seeder has additional pinned development-target checks; do not run it against production.
+3. Sign in as an existing Admin. Admin can invite staff through the authenticated workflow; invitees set their password using the existing reset flow.
+4. An authorized PCC creates or selects a PostgreSQL-owned company, then creates a drive with its department scope, eligibility rules, registration window, and any custom questions or bond terms.
+5. An FPC verifies eligible student profiles. Students complete their unlocked profile, review drive eligibility, accept any required bond terms, answer required questions, and apply. The backend rechecks eligibility and the registration window when saving the application.
+6. HR accesses verified student snapshots and manages jobs, candidate stages, evaluations, and reports in MongoDB Atlas. Student accounts/profiles and shared companies remain PostgreSQL-owned; HR API failure does not switch to mock data.
+
+No demo roster has been seeded and no database or migration was accessed during this patch integration.

@@ -1,4 +1,3 @@
-BEGIN;
 
 ALTER TABLE student_profiles
   ADD COLUMN IF NOT EXISTS semester SMALLINT
@@ -70,5 +69,3 @@ CREATE TABLE student_registration_delivery_limits (
 
 CREATE INDEX student_registration_delivery_limits_last_sent_idx
   ON student_registration_delivery_limits (last_sent_at);
-
-COMMIT;

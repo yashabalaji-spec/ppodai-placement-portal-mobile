@@ -8,13 +8,15 @@ The website's schema and migrations describe the provided source tree only; they
 
 ## Independent mobile migration sequence
 
-These are mobile-backend migration files, not website migrations. The current backend migration runner reads `backend/src/db/migrations`; the older `backend/migrations` tree is not used by that runner. Apply these only in order and only to a separately provisioned mobile database after review; they have not been applied or deployed.
+These are mobile-backend migration files, not website migrations. The current backend migration runner reads `backend/src/db/migrations`; the older `backend/migrations` tree is not used by that runner. Apply these only in order and only to an approved development database after review. Migration state is environment-specific; check the migration ledger before applying anything. This patch integration did not connect to a database or apply migrations.
 
 | Mobile migration | Responsibility |
 |---|---|
 | `backend/src/db/migrations/001_auth_foundation.sql` | Independent mobile accounts, roles, departments, password/session records and auth foundations. |
 | `backend/src/db/migrations/002_student_placement_foundation.sql` | Mobile placement entities, profile verification state, applications, drives, notifications, delivery ledger and reminder claims. |
 | `backend/src/db/migrations/003_student_self_registration.sql` | Pending student signup, email/phone verification state and keyed per-destination delivery limits; no account is created until both contact checks pass. |
+| `backend/src/db/migrations/004_mobile_workflow_contract.sql` | Additive mobile workflow schema required by the active PostgreSQL-backed placement and profile API. |
+| `backend/src/db/migrations/005_profile_resume_drive_completion.sql` | Career-summary and 10th/12th marks, optional drive eligibility/bond terms, bond acceptance timestamp, and hashed single-use resume-download tokens. Added during patch integration; not applied in this work. |
 
 ## Existing source inventory and migration disposition
 

@@ -1,5 +1,6 @@
 import { ApiClient } from './ApiClient';
 import { ApiError } from './ApiError';
+import { registerAccessTokenRefresher } from '../auth/accessTokenRefresh';
 
 function jsonResponse(status: number, payload: unknown): Response {
   return {
@@ -51,6 +52,33 @@ describe('ApiClient', () => {
       code: 'invalid_credentials',
       message: 'Invalid ID or password.',
     });
+  });
+
+  it('refreshes an expired access token once for concurrent requests and retries them', async () => {
+    const fetchMock = jest.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const authorization = new Headers(init?.headers).get('Authorization');
+      return Promise.resolve(
+        authorization === 'Bearer new-access'
+          ? jsonResponse(200, { ok: true })
+          : jsonResponse(401, {
+            error: { code: 'session_invalid', message: 'Session expired.' },
+          }),
+      );
+    });
+    const refresh = jest.fn().mockResolvedValue('new-access');
+    const unregister = registerAccessTokenRefresher(refresh);
+    const client = new ApiClient('https://mobile.example.invalid/api/v1', 1000, fetchMock);
+
+    try {
+      await expect(Promise.all([
+        client.request('one', { accessToken: 'old-access' }),
+        client.request('two', { accessToken: 'old-access' }),
+      ])).resolves.toEqual([{ ok: true }, { ok: true }]);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+    } finally {
+      unregister();
+    }
   });
 
   it('returns a consistent error for network failures and timeouts', async () => {

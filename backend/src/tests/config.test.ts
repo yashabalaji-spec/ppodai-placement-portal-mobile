@@ -33,6 +33,7 @@ test('production rejects mock SMS verification and requires MSG91 credentials', 
     DATABASE_SSL: 'true',
     SMTP_SECURE: 'true',
   });
+
   assert.throws(
     () => loadConfig({ ...productionBase, SMS_OTP_PROVIDER: 'mock' }),
     /Production requires the MSG91 OTP provider/,

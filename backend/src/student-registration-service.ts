@@ -6,7 +6,7 @@ import {
   hashOtp,
   matchesOtp,
 } from './domain/otp.js';
-import { hashPassword } from './auth/password.js';
+import { hashPassword, verifyPassword } from './auth/password.js';
 import { isAllowedCollegeEmail } from './domain/studentRegistrationPolicy.js';
 import type { SmsOtpProvider } from './domain/smsOtpProvider.js';
 
@@ -126,6 +126,44 @@ export class StudentRegistrationService {
         `DELETE FROM student_registration_requests
          WHERE request_expires_at <= NOW()`,
       );
+      const pendingResult = await client.query<PendingRegistration>(
+        `SELECT *
+        FROM student_registration_requests
+        WHERE LOWER(BTRIM(identifier)) = $1
+            OR LOWER(BTRIM(college_email)) = $2
+        LIMIT 1
+        FOR UPDATE`,
+        [identifier.toLowerCase(), collegeEmail],
+      );
+
+      const pending = pendingResult.rows[0];
+
+      if (pending) {
+        const sameDetails =
+          pending.identifier.toUpperCase() === identifier &&
+          pending.college_email.toLowerCase() === collegeEmail;
+
+        const samePassword = await verifyPassword(
+          input.password,
+          pending.password_hash,
+        );
+
+        if (!sameDetails || !samePassword) {
+          throw new AuthError(
+            409,
+            'registration_conflict',
+            'An account or registration request already uses this USN or college email.',
+          );
+        }
+
+        await client.query('COMMIT');
+
+        return {
+          registrationId: pending.id,
+          emailSent: Boolean(pending.email_sent_at),
+          phoneSent: Boolean(pending.phone_sent_at),
+        };
+      }
       const existing = await client.query(
         `SELECT 1
          FROM users account

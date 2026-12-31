@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import type { AppConfig } from './config/env.js';
 import { createAuthRouter } from './auth/routes.js';
+import { createAdminRouter } from './auth/adminRoutes.js';
 import { AuthService } from './auth/service.js';
 import type { AuthRepository } from './auth/types.js';
 import { HttpError } from './errors.js';
@@ -11,6 +12,8 @@ import { requestContext } from './middleware/requestContext.js';
 import { asyncRoute } from './middleware/asyncRoute.js';
 import { createWorkflowRouter } from './workflows/routes.js';
 import type { StudentWorkflowRepository } from './workflows/types.js';
+import { createHrRouter } from './hr/routes.js';
+import type { HrServicePort } from './hr/service.js';
 import {
   createStudentRegistrationRouter,
   type StudentRegistrationServicePort,
@@ -22,6 +25,7 @@ export function createApp(input: {
   repository: AuthRepository;
   workflowRepository: StudentWorkflowRepository;
   studentRegistrationService?: StudentRegistrationServicePort;
+  hrService?: HrServicePort;
 }): express.Express {
   const app = express();
   app.disable('x-powered-by');
@@ -41,7 +45,7 @@ export function createApp(input: {
       credentials: false,
     }),
   );
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '64kb' }));
 
   app.get(
     '/api/v1/health',
@@ -75,12 +79,20 @@ export function createApp(input: {
   }
   app.use(
     '/api/v1',
+    createAdminRouter({
+      authService: input.authService,
+      authRepository: input.repository,
+    }),
+  );
+  app.use(
+    '/api/v1',
     createWorkflowRouter({
       authService: input.authService,
       authRepository: input.repository,
       workflowRepository: input.workflowRepository,
     }),
   );
+  app.use('/api/v1/hr', createHrRouter(input.authService, input.hrService));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

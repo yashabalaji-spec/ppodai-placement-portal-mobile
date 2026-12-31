@@ -170,7 +170,7 @@ export class AuthService {
     }
   }
 
-  async requestPasswordReset(identifier: string, requestId: string): Promise<void> {
+  async requestPasswordReset(identifier: string, requestId: string): Promise<boolean> {
     if (!this.resetEmailSender) {
       throw new HttpError(
         503,
@@ -180,7 +180,7 @@ export class AuthService {
     }
 
     const account = await this.repository.findUserByIdentifier(identifier.trim());
-    if (!account || account.accountStatus !== 'active' || !account.email) return;
+    if (!account || account.accountStatus !== 'active' || !account.email) return false;
 
     const token = randomUUID() + randomUUID();
     const tokenHash = hashOpaqueToken(token, this.config.tokenHashSecret);
@@ -205,6 +205,7 @@ export class AuthService {
         eventType: 'password_reset_requested',
         requestId,
       });
+      return true;
     } catch {
       await this.repository.invalidatePasswordReset(tokenHash);
       await this.repository.recordAudit({
@@ -213,6 +214,7 @@ export class AuthService {
         requestId,
         metadata: { reason: 'email_provider_delivery_failed' },
       });
+      return false;
     }
   }
 

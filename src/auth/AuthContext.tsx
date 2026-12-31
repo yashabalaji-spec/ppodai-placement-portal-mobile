@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { ApiError } from '../api/ApiError';
+import { registerAccessTokenRefresher } from './accessTokenRefresh';
 import { authApi } from './AuthApi';
 import { secureSessionStore } from './secureSessionStore';
 import type { AuthUser } from './types';
@@ -78,6 +79,35 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       setStatus('restore-error');
     }
   }, []);
+
+  const refreshAccessTokenForRequest = useCallback(async (_failedAccessToken: string) => {
+    const refreshToken = await secureSessionStore.readRefreshToken();
+    if (!refreshToken) {
+      throw new ApiError(401, 'session_invalid', 'Session is invalid or expired. Sign in again.');
+    }
+    try {
+      const tokens = await authApi.refresh(refreshToken);
+      await secureSessionStore.writeRefreshToken(tokens.refreshToken);
+      setUser(tokens.user);
+      setAccessToken(tokens.accessToken);
+      setLogoutNotice(null);
+      setStatus('signed-in');
+      return tokens.accessToken;
+    } catch (error) {
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        await secureSessionStore.clear();
+        setUser(null);
+        setAccessToken(null);
+        setStatus('signed-out');
+      }
+      throw error;
+    }
+  }, []);
+
+  useEffect(
+    () => registerAccessTokenRefresher(refreshAccessTokenForRequest),
+    [refreshAccessTokenForRequest],
+  );
 
   useEffect(() => {
     restoreSession();

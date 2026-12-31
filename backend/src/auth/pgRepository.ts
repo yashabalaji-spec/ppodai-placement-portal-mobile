@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
+import { HttpError } from '../errors.js';
 import { DEPARTMENT_SCOPED_ROLES } from './roles.js';
 import type { DepartmentCode } from './roles.js';
 import type {
@@ -7,6 +8,8 @@ import type {
   AuthContext,
   AuthRepository,
   AuthUserRecord,
+  StaffRecord,
+  StaffRole,
   SessionRotationResult,
 } from './types.js';
 
@@ -54,7 +57,7 @@ const USER_BY_IDENTIFIER = `
   LEFT JOIN user_role_departments scope ON scope.assignment_id = assignment.id
   WHERE LOWER(u.identifier) = LOWER($1)
      OR LOWER(COALESCE(u.email, '')) = LOWER($1)
-  GROUP BY u.id, assignment.role_code
+  GROUP BY u.id, credential.password_hash, assignment.role_code
   LIMIT 1
 `;
 
@@ -434,6 +437,106 @@ export class PgAuthRepository implements AuthRepository {
     return row
       ? { code: row.code as DepartmentCode, name: row.display_name as string }
       : null;
+  }
+
+  async listStaff(): Promise<StaffRecord[]> {
+    const result = await this.pool.query(`
+      SELECT u.id, u.identifier, u.email, u.display_name, u.account_status,
+             assignment.role_code,
+             COALESCE(
+               array_agg(scope.department_code ORDER BY scope.department_code)
+                 FILTER (WHERE scope.department_code IS NOT NULL),
+               ARRAY[]::TEXT[]
+             ) AS department_codes
+      FROM users u
+      JOIN user_role_assignments assignment ON assignment.user_id = u.id
+      LEFT JOIN user_role_departments scope ON scope.assignment_id = assignment.id
+      WHERE assignment.role_code <> 'student'
+      GROUP BY u.id, assignment.role_code
+      ORDER BY assignment.role_code, u.display_name
+    `);
+    return result.rows.map(row => ({
+      id: row.id,
+      identifier: row.identifier,
+      email: row.email,
+      displayName: row.display_name,
+      role: row.role_code,
+      departmentCodes: row.department_codes ?? [],
+      accountStatus: row.account_status,
+    }));
+  }
+
+  async inviteStaff(input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    departmentCodes: DepartmentCode[];
+    passwordHash: string;
+    actorUserId: string;
+    requestId: string;
+  }): Promise<StaffRecord> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const departments = await client.query<{ code: DepartmentCode }>(
+        'SELECT code FROM departments WHERE code = ANY($1::text[])',
+        [input.departmentCodes],
+      );
+      if (departments.rowCount !== new Set(input.departmentCodes).size) {
+        throw new HttpError(400, 'invalid_department', 'One or more selected departments do not exist.');
+      }
+      await client.query(`
+        INSERT INTO users (id, identifier, email, display_name)
+        VALUES ($1, $2, $3, $4)
+      `, [input.userId, input.email, input.email, input.displayName]);
+      await client.query(
+        'INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)',
+        [input.userId, input.passwordHash],
+      );
+      const assignmentId = randomUUID();
+      await client.query(`
+        INSERT INTO user_role_assignments (id, user_id, role_code, assigned_by)
+        VALUES ($1, $2, $3, $4)
+      `, [assignmentId, input.userId, input.role, input.actorUserId]);
+      for (const department of departments.rows) {
+        await client.query(`
+          INSERT INTO user_role_departments (assignment_id, department_code)
+          VALUES ($1, $2)
+        `, [assignmentId, department.code]);
+      }
+      await client.query(`
+        INSERT INTO auth_audit_events (id, user_id, event_type, request_id, metadata)
+        VALUES ($1, $2, 'staff_invited', $3, $4::jsonb)
+      `, [
+        randomUUID(),
+        input.actorUserId,
+        input.requestId,
+        JSON.stringify({
+          staffUserId: input.userId,
+          role: input.role,
+          departments: input.departmentCodes,
+        }),
+      ]);
+      await client.query('COMMIT');
+      return {
+        id: input.userId,
+        identifier: input.email,
+        email: input.email,
+        displayName: input.displayName,
+        role: input.role,
+        departmentCodes: input.departmentCodes,
+        accountStatus: 'active',
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+        throw new HttpError(409, 'staff_account_exists', 'An account with this email or identifier already exists.');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async recordAudit(event: AuthAuditEvent): Promise<void> {

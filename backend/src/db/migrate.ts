@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { loadConfig } from '../config/env.js';
+import { assertDemoSeedTarget } from '../scripts/demoUserSeeder.js';
 import { createPool } from './pool.js';
 
 type Migration = {
@@ -41,7 +42,15 @@ async function ensureMigrationTable(pool: Pool): Promise<void> {
 }
 
 async function reportStatus(pool: Pool, migrations: Migration[]): Promise<void> {
-  await ensureMigrationTable(pool);
+  const table = await pool.query<{ table_name: string | null }>(
+    "SELECT to_regclass('public.schema_migrations') AS table_name",
+  );
+  if (!table.rows[0]?.table_name) {
+    for (const migration of migrations) {
+      console.log(`PENDING ${migration.name}`);
+    }
+    return;
+  }
   const result = await pool.query(
     'SELECT migration_name, checksum FROM schema_migrations ORDER BY migration_name',
   );
@@ -106,6 +115,14 @@ async function applyMigrations(pool: Pool, migrations: Migration[]): Promise<voi
 
 async function main(): Promise<void> {
   const config = loadConfig();
+  assertDemoSeedTarget({
+    databaseUrl: config.databaseUrl,
+    nodeEnv: process.env.NODE_ENV,
+    databaseSsl: config.databaseSsl,
+    branch: process.env.DEMO_SEED_BRANCH,
+    allowedHost: process.env.DEMO_SEED_ALLOWED_DATABASE_HOST,
+    allowedDatabase: process.env.DEMO_SEED_ALLOWED_DATABASE_NAME,
+  });
   const pool = createPool(config);
   try {
     const migrations = await loadMigrations();

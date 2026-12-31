@@ -87,6 +87,7 @@ export class AuthApi {
         password: input.password,
       },
     });
+
     if (
       !isRecord(response) ||
       typeof response.registrationId !== 'string' ||
@@ -95,6 +96,7 @@ export class AuthApi {
     ) {
       throw new Error('The authentication server returned invalid registration status.');
     }
+
     return {
       registrationId: response.registrationId,
       emailSent: response.emailSent,
@@ -108,9 +110,11 @@ export class AuthApi {
     const response = await apiClient.request<unknown>(
       `auth/student-registrations/${encodeURIComponent(registrationId)}`,
     );
+
     if (!isRecord(response)) {
       throw new Error('The authentication server returned invalid registration status.');
     }
+
     return this.parseStudentRegistrationProgress(response.verification);
   }
 
@@ -118,34 +122,36 @@ export class AuthApi {
     registrationId: string,
     code: string,
   ): Promise<StudentRegistrationProgress> {
-    return this.verifyStudentRegistrationChannel(registrationId, 'email', code);
-  }
-
-  async verifyStudentRegistrationPhone(
-    registrationId: string,
-    code: string,
-  ): Promise<StudentRegistrationProgress> {
-    return this.verifyStudentRegistrationChannel(registrationId, 'phone', code);
-  }
-
-  private async verifyStudentRegistrationChannel(
-    registrationId: string,
-    channel: 'email' | 'phone',
-    code: string,
-  ): Promise<StudentRegistrationProgress> {
     const response = await apiClient.request<unknown>(
-      `auth/student-registrations/${encodeURIComponent(registrationId)}/verify-${channel}`,
+      `auth/student-registrations/${encodeURIComponent(registrationId)}/verify-email`,
       { method: 'POST', body: { code } },
     );
+
     if (!isRecord(response)) {
       throw new Error('The authentication server returned invalid registration status.');
     }
     return this.parseStudentRegistrationProgress(response.verification);
   }
 
+  async verifyStudentRegistrationPhone(
+    registrationId: string,
+    code: string,
+  ): Promise<StudentRegistrationProgress> {
+    const response = await apiClient.request<unknown>(
+      `auth/student-registrations/${encodeURIComponent(registrationId)}/verify-phone`,
+      { method: 'POST', body: { code } },
+    );
+
+    if (!isRecord(response)) {
+      throw new Error('The authentication server returned invalid registration status.');
+    }
+
+    return this.parseStudentRegistrationProgress(response.verification);
+  }
+
   async resendStudentRegistrationCode(
     registrationId: string,
-    channel: 'email' | 'phone',
+    channel: 'email' | 'phone' = 'email',
   ): Promise<void> {
     await apiClient.request<void>(
       `auth/student-registrations/${encodeURIComponent(registrationId)}/resend`,
@@ -153,7 +159,9 @@ export class AuthApi {
     );
   }
 
-  private parseStudentRegistrationProgress(value: unknown): StudentRegistrationProgress {
+  private parseStudentRegistrationProgress(
+    value: unknown,
+  ): StudentRegistrationProgress {
     if (
       !isRecord(value) ||
       typeof value.emailVerified !== 'boolean' ||
@@ -163,11 +171,14 @@ export class AuthApi {
     ) {
       throw new Error('The authentication server returned invalid registration status.');
     }
+
     return {
       emailVerified: value.emailVerified,
       phoneVerified: value.phoneVerified,
       activated: value.activated,
-      ...(typeof value.identifier === 'string' ? { identifier: value.identifier } : {}),
+      ...(typeof value.identifier === 'string'
+        ? { identifier: value.identifier }
+        : {}),
     };
   }
 }

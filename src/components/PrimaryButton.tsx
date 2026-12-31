@@ -49,11 +49,12 @@ export function PrimaryButton({
 
 const styles = StyleSheet.create({
   button: {
-    alignItems: 'center',
-    borderRadius: 12,
-    justifyContent: 'center',
-    minHeight: 54,
-    paddingHorizontal: 20,
+  alignItems: 'center',
+  borderRadius: 12,
+  justifyContent: 'center',
+  minHeight: 54,
+  paddingHorizontal: 20,
+  marginBottom: 12,
   },
   disabled: {
     backgroundColor: colors.disabled,

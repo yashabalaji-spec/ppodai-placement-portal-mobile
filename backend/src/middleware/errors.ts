@@ -29,13 +29,13 @@ export const errorHandler: ErrorRequestHandler = (error, request, response, _nex
     return;
   }
 
-  console.error(
-    JSON.stringify({
-      event: 'request_failed',
-      requestId: request.requestId,
-      errorType: error instanceof Error ? error.name : 'UnknownError',
-    }),
-  );
+  console.error({
+  event: 'request_failed',
+  requestId: request.requestId,
+  errorName: error instanceof Error ? error.name : 'UnknownError',
+  errorMessage: error instanceof Error ? error.message : String(error),
+  stack: error instanceof Error ? error.stack : undefined,
+});
   response.status(500).json({
     error: {
       code: 'internal_error',
