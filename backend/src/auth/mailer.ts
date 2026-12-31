@@ -1,24 +1,41 @@
 import nodemailer from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 import type { AppConfig } from '../config/env.js';
 import type { ResetEmailSender } from './types.js';
 
-export function createResetEmailSender(config: AppConfig): ResetEmailSender | undefined {
+export function createSmtpTransport(
+  config: AppConfig,
+  createTransportImplementation: typeof nodemailer.createTransport = nodemailer.createTransport,
+): Transporter | undefined {
   if (!config.smtp) return undefined;
-
-  const transport = nodemailer.createTransport({
+  return createTransportImplementation({
     host: config.smtp.host,
     port: config.smtp.port,
     secure: config.smtp.secure,
+    requireTLS: config.smtp.requireTls,
     auth: {
       user: config.smtp.user,
       pass: config.smtp.password,
     },
+    tls: {
+      minVersion: 'TLSv1.2',
+    },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 30_000,
   });
+}
 
+export function createResetEmailSender(
+  config: AppConfig,
+  transport: Transporter | undefined = createSmtpTransport(config),
+): ResetEmailSender | undefined {
+  if (!config.smtp || !transport) return undefined;
+  const from = config.smtp.from;
   return {
     async sendPasswordReset({ to, displayName, token, expiresAt }) {
       await transport.sendMail({
-        from: config.smtp!.from,
+        from,
         to,
         subject: 'Reset your GAT PPODAI mobile password',
         text: [
@@ -37,22 +54,14 @@ export function createResetEmailSender(config: AppConfig): ResetEmailSender | un
 
 export function createStudentEmailOtpSender(
   config: AppConfig,
+  transport: Transporter | undefined = createSmtpTransport(config),
 ): ((email: string, otp: string) => Promise<void>) | undefined {
-  if (!config.smtp) return undefined;
-
-  const transport = nodemailer.createTransport({
-    host: config.smtp.host,
-    port: config.smtp.port,
-    secure: config.smtp.secure,
-    auth: {
-      user: config.smtp.user,
-      pass: config.smtp.password,
-    },
-  });
+  if (!config.smtp || !transport) return undefined;
+  const from = config.smtp.from;
 
   return async (email, otp) => {
     await transport.sendMail({
-      from: config.smtp!.from,
+      from,
       to: email,
       subject: 'GAT PPODAI student account verification',
       text: [

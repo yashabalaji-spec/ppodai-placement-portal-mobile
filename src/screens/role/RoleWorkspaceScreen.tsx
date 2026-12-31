@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,24 +11,29 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../../components/PrimaryButton';
-import { useAuth } from '../../contexts/AuthContext';
+import { useAuth } from '../../auth/AuthContext';
+import type { AuthUser } from '../../auth/types';
 import { colors } from '../../theme/colors';
+import { getApiBaseUrl } from '../../config/api';
 import { DEPARTMENTS, ROLE_LABELS, type Role } from '../../types/auth';
 import { validateProfileLinks } from '../../domain/profileValidation';
 import {
   placementApi,
   type FpcStudent,
-  type MockAtsStage,
-  type MockAttendanceDrive,
-  type MockAttendanceRecord,
-  type MockHrCandidate,
-  type MockHrJob,
+  type AtsStage,
+  type AttendanceDrive,
+  type AttendanceRecord,
+  type HrCandidate,
+  type HrCandidateSource,
+  type HrJob,
   type MobileNotification,
   type NotificationPreferences,
   type PlacementDrive,
   type PlacementCompany,
   type PlacementRegistration,
   type ProfileCorrection,
+  type StaffAccount,
+  type StaffRole,
   type StudentResume,
   type SpcNotice,
   type StudentProfile,
@@ -34,6 +41,7 @@ import {
 
 type Section =
   | 'home'
+  | 'admin-staff'
   | 'profile'
   | 'drives'
   | 'company-drives'
@@ -51,9 +59,22 @@ type Section =
   | 'fpc-verification'
   | 'spc-notices'
   | 'hr-ats'
+  | 'hr-companies'
   | 'hr-reports';
 
 type MenuItem = { key: Section; title: string };
+type EditablePortfolioType = 'project' | 'internship' | 'research' | 'achievement' | 'certification';
+type PortfolioDraft = {
+  id?: string;
+  type: EditablePortfolioType;
+  data: Record<string, unknown>;
+  title: string;
+  description: string;
+  organization: string;
+  startDate: string;
+  endDate: string;
+  proofUrl: string;
+};
 
 const ROLE_MENUS: Record<Role, MenuItem[]> = {
   student: [
@@ -71,6 +92,7 @@ const ROLE_MENUS: Record<Role, MenuItem[]> = {
     { key: 'analytics', title: 'Placement overview' },
     { key: 'company-drives', title: 'Manage drives' },
     { key: 'attendance', title: 'Attendance check-in' },
+    { key: 'admin-staff', title: 'Staff accounts' },
   ],
   faculty_mgmt: [{ key: 'analytics', title: 'Placement overview' }],
   principal: [
@@ -96,6 +118,7 @@ const ROLE_MENUS: Record<Role, MenuItem[]> = {
   spc: [{ key: 'spc-notices', title: 'Department notices' }],
   hr: [
     { key: 'hr-ats', title: 'Candidate review & ATS' },
+    { key: 'hr-companies', title: 'Company directory' },
     { key: 'hr-reports', title: 'Screening reports' },
   ],
 };
@@ -107,7 +130,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
   push_enabled: false,
 };
 
-const NEXT_MOCK_ATS_STAGE: Partial<Record<MockAtsStage, MockAtsStage>> = {
+const NEXT_ATS_STAGE: Partial<Record<AtsStage, AtsStage>> = {
   application_received: 'profile_verified',
   profile_verified: 'resume_reviewed',
   resume_reviewed: 'eligible',
@@ -131,36 +154,40 @@ function dateTime(value: string): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
+function portfolioText(data: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    if (typeof data[key] === 'string') return data[key] as string;
+  }
+  return '';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function RoleWorkspaceScreen() {
   const auth = useAuth();
-  if (!auth.session) {
+  if (!auth.user || !auth.accessToken) {
     return null;
   }
   return (
     <AuthenticatedRoleWorkspace
-      session={auth.session}
-      sessionError={auth.sessionError}
-      retrySession={auth.retrySession}
+      session={{ user: auth.user, accessToken: auth.accessToken }}
       signOut={auth.signOut}
     />
   );
 }
 
 type AuthenticatedWorkspaceProps = {
-  session: NonNullable<ReturnType<typeof useAuth>['session']>;
-  sessionError: string | null;
-  retrySession: () => Promise<void>;
+  session: { user: AuthUser; accessToken: string };
   signOut: () => Promise<void>;
 };
 
 function AuthenticatedRoleWorkspace({
   session,
-  sessionError,
-  retrySession,
   signOut,
 }: AuthenticatedWorkspaceProps) {
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const [retryError, setRetryError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -173,6 +200,7 @@ function AuthenticatedRoleWorkspace({
   const [driveRegistrations, setDriveRegistrations] = useState<Record<string, Array<Record<string, unknown>>>>({});
   const [registrations, setRegistrations] = useState<PlacementRegistration[]>([]);
   const [resumes, setResumes] = useState<Array<Omit<StudentResume, 'content'>>>([]);
+  const [staffAccounts, setStaffAccounts] = useState<StaffAccount[]>([]);
   const [generatedResume, setGeneratedResume] = useState<StudentResume | null>(null);
   const [correction, setCorrection] = useState<ProfileCorrection | null>(null);
   const [correctionRequests, setCorrectionRequests] = useState<Array<Record<string, unknown>>>([]);
@@ -195,29 +223,49 @@ function AuthenticatedRoleWorkspace({
     }>;
   } | null>(null);
   const [hrReports, setHrReports] = useState<Array<Record<string, unknown>>>([]);
-  const [mockHrCandidates, setMockHrCandidates] = useState<MockHrCandidate[]>([]);
-  const [mockHrJobs, setMockHrJobs] = useState<MockHrJob[]>([]);
+  const [hrCandidates, setHrCandidates] = useState<HrCandidate[]>([]);
+  const [hrCandidateSources, setHrCandidateSources] = useState<HrCandidateSource[]>([]);
+  const [hrJobs, setHrJobs] = useState<HrJob[]>([]);
+  const [hrCompanies, setHrCompanies] = useState<Array<{
+    id: string;
+    name: string;
+    industry: string | null;
+    website: string | null;
+    tier: string | null;
+  }>>([]);
   const [hrJobTitle, setHrJobTitle] = useState('');
   const [hrJobDescription, setHrJobDescription] = useState('');
   const [hrJobSkills, setHrJobSkills] = useState('');
   const [hrMinimumCgpa, setHrMinimumCgpa] = useState('0');
+  const [hrCandidateSearch, setHrCandidateSearch] = useState('');
+  const [hrReportTitle, setHrReportTitle] = useState('');
   const [deliveryRecords, setDeliveryRecords] = useState<Array<Record<string, unknown>>>([]);
-  const [attendanceDrives, setAttendanceDrives] = useState<MockAttendanceDrive[]>([]);
-  const [attendanceRecords, setAttendanceRecords] = useState<MockAttendanceRecord[]>([]);
+  const [attendanceDrives, setAttendanceDrives] = useState<AttendanceDrive[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [selectedAttendanceDrive, setSelectedAttendanceDrive] = useState('');
   const [barcodeValue, setBarcodeValue] = useState('');
   const [attendanceCorrectionReason, setAttendanceCorrectionReason] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
+  const [profilePersonalEmail, setProfilePersonalEmail] = useState('');
+  const [profileAddress, setProfileAddress] = useState('');
+  const [profileDateOfBirth, setProfileDateOfBirth] = useState('');
+  const [profileGender, setProfileGender] = useState('');
   const [profileCgpa, setProfileCgpa] = useState('');
   const [profileSemester, setProfileSemester] = useState('');
+  const [undergraduateDegree, setUndergraduateDegree] = useState('');
   const [masterDetails, setMasterDetails] = useState('');
+  const [mastersSpecialization, setMastersSpecialization] = useState('');
+  const [tenthPercentage, setTenthPercentage] = useState('');
+  const [twelfthPercentage, setTwelfthPercentage] = useState('');
+  const [careerSummary, setCareerSummary] = useState('');
   const [technicalSkills, setTechnicalSkills] = useState('');
-  const [projectName, setProjectName] = useState('');
-  const [projectDescription, setProjectDescription] = useState('');
-  const [projectProofUrl, setProjectProofUrl] = useState('');
+  const [portfolioDrafts, setPortfolioDrafts] = useState<PortfolioDraft[]>([]);
   const [githubUrl, setGithubUrl] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionFieldName, setCorrectionFieldName] = useState('mobile');
+  const [correctionValue, setCorrectionValue] = useState('');
+  const [selectedOptOutDriveId, setSelectedOptOutDriveId] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
   const [optOutReason, setOptOutReason] = useState('');
   const [offerCompany, setOfferCompany] = useState('');
@@ -225,6 +273,11 @@ function AuthenticatedRoleWorkspace({
   const [offerPackage, setOfferPackage] = useState('');
   const [offerDate, setOfferDate] = useState('');
   const [resumeTitle, setResumeTitle] = useState('Placement Resume');
+  const [staffName, setStaffName] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffRole, setStaffRole] = useState<StaffRole>('faculty_mgmt');
+  const [staffDepartments, setStaffDepartments] = useState<string[]>([]);
+  const [staffInviteNotice, setStaffInviteNotice] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [driveTitle, setDriveTitle] = useState('');
@@ -235,8 +288,22 @@ function AuthenticatedRoleWorkspace({
   const [registrationDeadline, setRegistrationDeadline] = useState('');
   const [minCgpa, setMinCgpa] = useState('0');
   const [maxBacklogs, setMaxBacklogs] = useState('0');
-  const [driveDepartmentCodes, setDriveDepartmentCodes] = useState<string[]>([]);
-  const [driveQuestion, setDriveQuestion] = useState('');
+  const [minTenthPercentage, setMinTenthPercentage] = useState('');
+  const [minTwelfthPercentage, setMinTwelfthPercentage] = useState('');
+  const [driveBondRequired, setDriveBondRequired] = useState(false);
+  const [driveBondDetails, setDriveBondDetails] = useState('');
+  const [driveDepartmentCodes, setDriveDepartmentCodes] = useState<string[]>(
+    session.user.role === 'pcc' ? session.user.departmentCodes : [],
+  );
+  const [driveQuestions, setDriveQuestions] = useState<Array<{
+    prompt: string;
+    answerType: 'text' | 'number' | 'boolean' | 'single_choice' | 'multiple_choice';
+    required: boolean;
+    optionsText: string;
+  }>>([]);
+  const [editingDriveId, setEditingDriveId] = useState('');
+  const [resumePreview, setResumePreview] = useState<Awaited<ReturnType<typeof placementApi.getResumePreview>>['resume'] | null>(null);
+  const [bondAcceptances, setBondAcceptances] = useState<Record<string, boolean>>({});
   const [timezone, setTimezone] = useState(
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata',
   );
@@ -258,9 +325,18 @@ function AuthenticatedRoleWorkspace({
           const result = await placementApi.getStudentProfile(accessToken);
           setProfile(result.profile);
           setProfilePhone(result.profile.phone);
+          setProfilePersonalEmail(String(result.profile.personal_data.personalEmail ?? ''));
+          setProfileAddress(String(result.profile.personal_data.address ?? ''));
+          setProfileDateOfBirth(result.profile.date_of_birth ?? '');
+          setProfileGender(result.profile.gender ?? '');
           setProfileCgpa(String(result.profile.cgpa ?? ''));
           setProfileSemester(String(result.profile.semester ?? ''));
+          setUndergraduateDegree(String(result.profile.academic_data.ugDegree ?? ''));
           setMasterDetails(String(result.profile.academic_data.masterDegree ?? ''));
+          setMastersSpecialization(String(result.profile.academic_data.mastersSpecialization ?? ''));
+          setTenthPercentage(result.profile.tenth_percentage == null ? '' : String(result.profile.tenth_percentage));
+          setTwelfthPercentage(result.profile.twelfth_percentage == null ? '' : String(result.profile.twelfth_percentage));
+          setCareerSummary(result.profile.career_summary);
           setGithubUrl(result.profile.links.github ?? '');
           setLinkedinUrl(result.profile.links.linkedin ?? '');
           const skillEntries = result.profile.portfolio_entries.filter((entry) => entry.type === 'skill');
@@ -274,10 +350,26 @@ function AuthenticatedRoleWorkspace({
           });
 
           setTechnicalSkills(skills.join(', '));
-          const firstProject = result.profile.portfolio_entries.find((entry) => entry.type === 'project');
-          setProjectName(String(firstProject?.data.name ?? ''));
-          setProjectDescription(String(firstProject?.data.description ?? ''));
-          setProjectProofUrl(String(firstProject?.data.proofUrl ?? ''));
+          setPortfolioDrafts(result.profile.portfolio_entries
+            .filter((entry): entry is typeof entry & { type: EditablePortfolioType } => (
+              ['project', 'internship', 'research', 'achievement', 'certification'].includes(entry.type)
+            ))
+            .map((entry) => ({
+              id: entry.id,
+              type: entry.type,
+              data: entry.data,
+              title: portfolioText(entry.data, 'title', 'name', 'role'),
+              description: portfolioText(entry.data, 'description', 'details'),
+              organization: portfolioText(entry.data, 'organization', 'company', 'issuer'),
+              startDate: portfolioText(entry.data, 'startDate', 'start_date'),
+              endDate: portfolioText(entry.data, 'endDate', 'end_date'),
+              proofUrl: portfolioText(entry.data, 'proofUrl', 'credentialUrl', 'url'),
+            })));
+          break;
+        }
+        case 'admin-staff': {
+          const result = await placementApi.getStaffAccounts(accessToken);
+          setStaffAccounts(result.staff);
           break;
         }
         case 'drives': {
@@ -305,8 +397,12 @@ function AuthenticatedRoleWorkspace({
           break;
         }
         case 'resume': {
-          const result = await placementApi.getStudentResumes(accessToken);
+          const [result, previewResult] = await Promise.all([
+            placementApi.getStudentResumes(accessToken),
+            placementApi.getResumePreview(accessToken),
+          ]);
           setResumes(result.resumes);
+          setResumePreview(previewResult.resume);
           break;
         }
         case 'corrections': {
@@ -321,8 +417,18 @@ function AuthenticatedRoleWorkspace({
           break;
         }
         case 'opt-outs': {
-          const result = await placementApi.getOptOuts(accessToken);
+          const [result, driveResult] = await Promise.all([
+            placementApi.getOptOuts(accessToken),
+            placementApi.getStudentDrives(accessToken),
+          ]);
           setOptOuts(result.optOuts);
+          setDrives(driveResult.drives);
+          const eligibleDrives = driveResult.drives.filter((drive) => drive.eligible);
+          setSelectedOptOutDriveId((current) => (
+            eligibleDrives.some((drive) => drive.id === current)
+              ? current
+              : eligibleDrives[0]?.id ?? ''
+          ));
           break;
         }
         case 'offers': {
@@ -361,14 +467,14 @@ function AuthenticatedRoleWorkspace({
           break;
         }
         case 'attendance': {
-          const result = await placementApi.getMockAttendanceDrives(accessToken);
+          const result = await placementApi.getAttendanceDrives(accessToken);
           setAttendanceDrives(result.drives);
           const selectedDrive = result.drives.some((drive) => drive.id === selectedAttendanceDrive)
             ? selectedAttendanceDrive
             : result.drives[0]?.id ?? '';
           setSelectedAttendanceDrive(selectedDrive);
           if (selectedDrive) {
-            const records = await placementApi.getMockAttendanceRecords(accessToken, selectedDrive);
+            const records = await placementApi.getAttendanceRecords(accessToken, selectedDrive);
             setAttendanceRecords(records.records);
           } else {
             setAttendanceRecords([]);
@@ -381,12 +487,19 @@ function AuthenticatedRoleWorkspace({
           break;
         }
         case 'hr-ats': {
-          const [candidateResult, jobResult] = await Promise.all([
-            placementApi.getMockHrCandidates(accessToken),
-            placementApi.getMockHrJobs(accessToken),
+          const [candidateResult, jobResult, sourceResult] = await Promise.all([
+            placementApi.getHrCandidates(accessToken),
+            placementApi.getHrJobs(accessToken),
+            placementApi.getHrCandidateSources(accessToken),
           ]);
-          setMockHrCandidates(candidateResult.candidates);
-          setMockHrJobs(jobResult.jobs);
+          setHrCandidates(candidateResult.candidates);
+          setHrJobs(jobResult.jobs);
+          setHrCandidateSources(sourceResult.students);
+          break;
+        }
+        case 'hr-companies': {
+          const result = await placementApi.getCompanies(accessToken);
+          setHrCompanies(result.companies.map(company => ({ ...company, tier: null })));
           break;
         }
         default:
@@ -436,21 +549,132 @@ function AuthenticatedRoleWorkspace({
   };
 
   const submitCorrection = () => runAction(async () => {
-    const result = await placementApi.requestProfileCorrection(accessToken, correctionReason);
+    const result = await placementApi.requestProfileCorrection(accessToken, {
+      fieldName: correctionFieldName,
+      correctedValue: correctionValue,
+      reason: correctionReason,
+    });
     setCorrection(result.request);
     setCorrectionReason('');
+    setCorrectionValue('');
   });
 
+  const submitOptOut = () => runAction(async () => {
+    if (!selectedOptOutDriveId) {
+      throw new Error('Choose a placement drive before submitting an opt-out.');
+    }
+    if (optOutReason.trim().length < 10) {
+      throw new Error('Enter an opt-out reason of at least 10 characters.');
+    }
+    await placementApi.submitOptOut(accessToken, selectedOptOutDriveId, optOutReason.trim());
+    setOptOutReason('');
+    await loadSection('opt-outs');
+  });
+
+  const submitOffer = () => runAction(async () => {
+    if (!offerCompany.trim() || !offerRole.trim() || !offerPackage.trim() || !offerDate.trim()) {
+      throw new Error('Enter the company, role, package and offer date.');
+    }
+    const packageLpa = Number(offerPackage);
+    if (!Number.isFinite(packageLpa) || packageLpa < 0 || packageLpa > 1000) {
+      throw new Error('Enter a valid offer package.');
+    }
+    await placementApi.submitOffCampusOffer(accessToken, {
+      companyName: offerCompany.trim(),
+      roleTitle: offerRole.trim(),
+      packageLpa,
+      offerDate: offerDate.trim(),
+    });
+    setOfferCompany('');
+    setOfferRole('');
+    setOfferPackage('');
+    setOfferDate('');
+    await loadSection('offers');
+  });
+
+  const confirmBondAcceptance = (bondId: string) => {
+    Alert.alert(
+      'Accept bond terms?',
+      'Accepting records your agreement to these bond terms. Review the terms before continuing.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Accept terms',
+          onPress: () => runAction(async () => {
+            await placementApi.acceptBond(accessToken, bondId);
+            await loadSection('bonds');
+          }),
+        },
+      ],
+    );
+  };
+
+  const confirmNoticePublication = () => {
+    if (noticeMessage.trim().length < 10) {
+      setActionError('Enter a department notice of at least 10 characters.');
+      return;
+    }
+    Alert.alert(
+      'Publish department notice?',
+      `This will be visible to students in ${session.user.departmentCodes.join(', ')}:\n\n${noticeMessage.trim()}`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Publish',
+          onPress: () => runAction(async () => {
+            await placementApi.createSpcNotice(accessToken, noticeMessage.trim());
+            setNoticeMessage('');
+            await loadSection('spc-notices');
+          }),
+        },
+      ],
+    );
+  };
+
   const saveProfile = () => runAction(async () => {
-    const linkError = validateProfileLinks({
+    const linksError = validateProfileLinks({
       github: githubUrl,
       linkedin: linkedinUrl,
-      projectProof: projectProofUrl,
+      projectProof: '',
     });
-    if (linkError) throw new Error(linkError);
+    if (linksError) throw new Error(linksError);
+    for (const draft of portfolioDrafts) {
+      const linkError = validateProfileLinks({
+        github: '',
+        linkedin: '',
+        projectProof: draft.proofUrl,
+      });
+      if (linkError) throw new Error(linkError);
+    }
+    const parsePercentage = (value: string, label: string): number | null => {
+      if (!value.trim()) return null;
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+        throw new Error(`${label} must be between 0 and 100.`);
+      }
+      return parsed;
+    };
+    const tenth = parsePercentage(tenthPercentage, '10th percentage');
+    const twelfth = parsePercentage(twelfthPercentage, '12th percentage');
+    if (profileDateOfBirth.trim() && !/^\d{4}-\d{2}-\d{2}$/.test(profileDateOfBirth.trim())) {
+      throw new Error('Date of birth must use YYYY-MM-DD format.');
+    }
     const updates: Record<string, unknown> = {
       phone: profilePhone,
-      academicData: { masterDegree: masterDetails },
+      personalData: {
+        personalEmail: profilePersonalEmail.trim() || null,
+        address: profileAddress.trim() || null,
+        dateOfBirth: profileDateOfBirth.trim() || null,
+        gender: profileGender || null,
+      },
+      academicData: {
+        ugDegree: undergraduateDegree.trim() || null,
+        masterDegree: masterDetails.trim() || null,
+        mastersSpecialization: mastersSpecialization.trim() || null,
+        tenthPercentage: tenth,
+        twelfthPercentage: twelfth,
+      },
+      careerSummary: careerSummary.trim() || null,
     };
     if (profileCgpa.trim()) {
       updates.cgpa = Number(profileCgpa);
@@ -462,54 +686,154 @@ function AuthenticatedRoleWorkspace({
       github: githubUrl.trim(),
       linkedin: linkedinUrl.trim(),
     };
-    const entries: Array<{ id?: string; type: string; data: Record<string, unknown> }> =
-      (profile?.portfolio_entries ?? []).map(({ id, type, data }) => ({
-      id,
-      type,
-      data,
-      }));
-    const skillEntry = entries.find((entry) => entry.type === 'skill');
+    const originalEntries = profile?.portfolio_entries ?? [];
+    const skillEntry = originalEntries.find((entry) => entry.type === 'skill');
     const skills = technicalSkills.split(',').map((skill) => skill.trim()).filter(Boolean);
-    if (skillEntry) {
-      skillEntry.data = { ...skillEntry.data, skills };
-    } else if (skills.length) {
-      entries.push({ type: 'skill', data: { skills } });
-    }
-    const projectEntry = entries.find((entry) => entry.type === 'project');
-    const projectData = {
-      name: projectName.trim(),
-      description: projectDescription.trim(),
-      proofUrl: projectProofUrl.trim(),
-    };
-    if (projectEntry) {
-      projectEntry.data = { ...projectEntry.data, ...projectData };
-    } else if (projectData.name || projectData.description || projectData.proofUrl) {
-      entries.push({ type: 'project', data: projectData });
+    const entries: Array<{ id?: string; type: string; data: Record<string, unknown> }> =
+      portfolioDrafts.map((draft) => ({
+        ...(draft.id ? { id: draft.id } : {}),
+        type: draft.type,
+        data: {
+          ...draft.data,
+          title: draft.title.trim(),
+          name: draft.title.trim(),
+          description: draft.description.trim(),
+          organization: draft.organization.trim(),
+          startDate: draft.startDate.trim(),
+          endDate: draft.endDate.trim(),
+          proofUrl: draft.proofUrl.trim(),
+        },
+      }));
+    if (skillEntry || skills.length) {
+      entries.push({
+        ...(skillEntry ? { id: skillEntry.id } : {}),
+        type: 'skill',
+        data: { ...(skillEntry?.data ?? {}), skills },
+      });
     }
     updates.portfolioEntries = entries;
+    const savedIds = new Set(entries.map((entry) => entry.id).filter(Boolean));
+    updates.deletedPortfolioEntryIds = originalEntries
+      .filter((entry) => !savedIds.has(entry.id))
+      .map((entry) => entry.id);
     const result = await placementApi.updateStudentProfile(accessToken, updates);
     setProfile(result.profile);
   });
 
   const register = (drive: PlacementDrive) => runAction(async () => {
+    const acceptedBond = bondAcceptances[drive.id] ?? drive.bond_accepted;
+    if (drive.bond_required && !acceptedBond) {
+      throw new Error('Accept the drive bond terms before registering.');
+    }
+    const answers = driveAnswers[drive.id] ?? {};
+    for (const question of drive.questions) {
+      const answer = answers[question.id];
+      const empty = answer === undefined || answer === null || answer === ''
+        || (Array.isArray(answer) && answer.length === 0);
+      if (question.required && empty) {
+        throw new Error(`Answer the required question: ${question.prompt}`);
+      }
+      if (!empty && question.answer_type === 'number'
+        && (typeof answer !== 'number' || !Number.isFinite(answer))) {
+        throw new Error(`Enter a valid number for: ${question.prompt}`);
+      }
+    }
     await placementApi.registerForDrive(
       accessToken,
       drive.id,
-      driveAnswers[drive.id] ?? {},
+      answers,
+      acceptedBond,
     );
     await loadSection('drives');
   });
 
-  const createDrive = () => runAction(async () => {
+  const withdraw = (drive: PlacementDrive) => {
+    Alert.alert(
+      'Withdraw application?',
+      `Withdraw your application for ${drive.company_name} - ${drive.title}?`,
+      [
+        { text: 'Keep application', style: 'cancel' },
+        {
+          text: 'Withdraw',
+          style: 'destructive',
+          onPress: () => runAction(async () => {
+            await placementApi.withdrawFromDrive(accessToken, drive.id);
+            await loadSection('drives');
+          }),
+        },
+      ],
+    );
+  };
+
+  const resetDriveForm = () => {
+    setEditingDriveId('');
+    setCompanyName('');
+    setSelectedCompanyId('');
+    setDriveTitle('');
+    setDriveDescription('');
+    setDriveVenue('');
+    setDriveCampus('');
+    setRegistrationOpensAt('');
+    setRegistrationDeadline('');
+    setMinCgpa('0');
+    setMaxBacklogs('0');
+    setMinTenthPercentage('');
+    setMinTwelfthPercentage('');
+    setDriveBondRequired(false);
+    setDriveBondDetails('');
+    setDriveDepartmentCodes(role === 'pcc' ? session.user.departmentCodes : []);
+    setDriveQuestions([]);
+  };
+
+  const saveDrive = () => runAction(async () => {
     if (!companyName.trim() || !driveTitle.trim() || !registrationOpensAt.trim() || !registrationDeadline.trim()) {
       throw new Error('Enter a company, drive title, registration start, and deadline.');
     }
-    let companyId = selectedCompanyId;
-    if (!companyId) {
-      const companyResult = await placementApi.saveCompany(accessToken, { name: companyName.trim() });
-      companyId = companyResult.company.id;
+    if (driveDepartmentCodes.length === 0) {
+      throw new Error('Select at least one eligible department.');
     }
-    await placementApi.createPccDrive(accessToken, {
+    const numericFields = [
+      ['Minimum CGPA', minCgpa, 0, 10],
+      ['Maximum active backlogs', maxBacklogs, 0, 100],
+      ['Minimum 10th percentage', minTenthPercentage, 0, 100],
+      ['Minimum 12th percentage', minTwelfthPercentage, 0, 100],
+    ] as const;
+    for (const [label, value, minimum, maximum] of numericFields) {
+      if (!value.trim()) continue;
+      const number = Number(value);
+      if (!Number.isFinite(number) || number < minimum || number > maximum) {
+        throw new Error(`${label} must be between ${minimum} and ${maximum}.`);
+      }
+    }
+    if (driveBondRequired && !driveBondDetails.trim()) {
+      throw new Error('Enter bond terms when a bond is required.');
+    }
+    const companyId = selectedCompanyId || (
+      await placementApi.saveCompany(accessToken, { name: companyName.trim() })
+    ).company.id;
+    const questions = driveQuestions
+      .filter(question => question.prompt.trim())
+      .map(question => ({
+        prompt: question.prompt.trim(),
+        answerType: question.answerType,
+        required: question.required,
+        options: question.answerType === 'single_choice' || question.answerType === 'multiple_choice'
+          ? question.optionsText.split(',').map(option => option.trim()).filter(Boolean)
+          : [],
+      }));
+    if (questions.length > 15) throw new Error('A drive can have at most 15 application questions.');
+    for (const question of questions) {
+      if (
+        (question.answerType === 'single_choice' || question.answerType === 'multiple_choice') &&
+        question.options.length === 0
+      ) {
+        throw new Error('Choice questions need at least one comma-separated option.');
+      }
+      if (new Set(question.options).size !== question.options.length) {
+        throw new Error('Question options must be unique.');
+      }
+    }
+    const driveInput = {
       companyId,
       title: driveTitle.trim(),
       description: driveDescription,
@@ -518,24 +842,79 @@ function AuthenticatedRoleWorkspace({
       registrationOpensAt,
       registrationDeadline,
       timezone,
-      minCgpa: Number(minCgpa),
-      maxActiveBacklogs: Number(maxBacklogs),
+      minCgpa: minCgpa.trim() ? Number(minCgpa) : 0,
+      maxActiveBacklogs: maxBacklogs.trim() ? Number(maxBacklogs) : 0,
+      minTenthPercentage: minTenthPercentage.trim() ? Number(minTenthPercentage) : null,
+      minTwelfthPercentage: minTwelfthPercentage.trim() ? Number(minTwelfthPercentage) : null,
+      bondRequired: driveBondRequired,
+      bondDetails: driveBondRequired ? driveBondDetails.trim() : '',
       departmentCodes: driveDepartmentCodes,
-      status: 'published',
-      questions: driveQuestion.trim()
-        ? [{ prompt: driveQuestion.trim(), answerType: 'text', required: true, options: [] }]
-        : [],
-    });
-    setDriveTitle('');
-    setDriveDescription('');
-    setDriveVenue('');
-    setDriveCampus('');
-    setRegistrationOpensAt('');
-    setRegistrationDeadline('');
-    setDriveQuestion('');
-    setSelectedCompanyId('');
+      questions,
+    };
+    if (editingDriveId) {
+      await placementApi.updatePccDrive(accessToken, editingDriveId, driveInput);
+    } else {
+      await placementApi.createPccDrive(accessToken, { ...driveInput, status: 'published' });
+    }
+    resetDriveForm();
     await loadSection('company-drives');
   });
+
+  const editDrive = (driveId: string) => runAction(async () => {
+    const result = await placementApi.getPccDrive(accessToken, driveId);
+    const drive = result.drive;
+    setEditingDriveId(driveId);
+    setSelectedCompanyId(String(drive.company_id ?? ''));
+    setCompanyName(String(drive.company_name ?? ''));
+    setDriveTitle(String(drive.title ?? ''));
+    setDriveDescription(String(drive.description ?? ''));
+    setDriveVenue(String(drive.venue ?? ''));
+    setDriveCampus(String(drive.campus ?? ''));
+    setRegistrationOpensAt(typeof drive.registration_opens_at === 'string'
+      ? drive.registration_opens_at
+      : '');
+    setRegistrationDeadline(typeof drive.registration_deadline === 'string'
+      ? drive.registration_deadline
+      : '');
+    setTimezone(String(drive.timezone ?? 'Asia/Kolkata'));
+    setMinCgpa(String(drive.min_cgpa ?? '0'));
+    setMaxBacklogs(String(drive.max_active_backlogs ?? '0'));
+    setMinTenthPercentage(drive.min_tenth_percentage == null ? '' : String(drive.min_tenth_percentage));
+    setMinTwelfthPercentage(drive.min_twelfth_percentage == null ? '' : String(drive.min_twelfth_percentage));
+    setDriveBondRequired(drive.bond_required === true);
+    setDriveBondDetails(String(drive.bond_details ?? ''));
+    setDriveDepartmentCodes(Array.isArray(drive.departments)
+      ? drive.departments.filter((code): code is string => typeof code === 'string')
+      : []);
+    setDriveQuestions(Array.isArray(drive.questions)
+      ? drive.questions.filter(isRecord).map(question => ({
+        prompt: String(question.prompt ?? ''),
+        answerType: question.answerType === 'number' || question.answerType === 'boolean'
+          || question.answerType === 'single_choice' || question.answerType === 'multiple_choice'
+          ? question.answerType
+          : 'text',
+        required: question.required === true,
+        optionsText: Array.isArray(question.options)
+          ? question.options.filter((option): option is string => typeof option === 'string').join(', ')
+          : '',
+      }))
+      : []);
+  });
+
+  const updateDriveStatus = (driveId: string, status: 'open' | 'closed' | 'cancelled') => {
+    const performUpdate = () => runAction(async () => {
+      await placementApi.updatePccDriveStatus(accessToken, driveId, status);
+      await loadSection('company-drives');
+    });
+    if (status === 'cancelled') {
+      Alert.alert('Cancel placement drive?', 'Students will no longer be able to apply to this drive.', [
+        { text: 'Keep drive', style: 'cancel' },
+        { text: 'Cancel drive', style: 'destructive', onPress: performUpdate },
+      ]);
+      return;
+    }
+    performUpdate();
+  };
 
   const setReminderCount = (driveId: string, count: number) => runAction(async () => {
     await placementApi.updateReminderCount(accessToken, driveId, count);
@@ -571,7 +950,7 @@ function AuthenticatedRoleWorkspace({
     if (!Number.isFinite(minimum) || minimum < 0 || minimum > 10) {
       throw new Error('Minimum CGPA must be between 0 and 10.');
     }
-    await placementApi.createMockHrJob(accessToken, {
+    await placementApi.createHrJob(accessToken, {
       title: hrJobTitle.trim(),
       description: hrJobDescription.trim(),
       requiredSkills: hrJobSkills.split(',').map((skill) => skill.trim()).filter(Boolean),
@@ -583,46 +962,113 @@ function AuthenticatedRoleWorkspace({
     await loadSection('hr-ats');
   });
 
+  const inviteStaff = () => runAction(async () => {
+    if (!staffName.trim() || !staffEmail.trim()) {
+      throw new Error('Enter the staff member name and email.');
+    }
+    if (['hod', 'pcc', 'fpc', 'spc'].includes(staffRole) && staffDepartments.length === 0) {
+      throw new Error('Select at least one department for this role.');
+    }
+    const result = await placementApi.inviteStaff(accessToken, {
+      displayName: staffName.trim(),
+      email: staffEmail.trim(),
+      role: staffRole,
+      departmentCodes: staffDepartments,
+    });
+    setStaffInviteNotice(result.message);
+    setStaffName('');
+    setStaffEmail('');
+    setStaffDepartments([]);
+    await loadSection('admin-staff');
+  });
+
+  const searchHrCandidateSources = () => runAction(async () => {
+    const result = await placementApi.getHrCandidateSources(accessToken, hrCandidateSearch);
+    setHrCandidateSources(result.students);
+  });
+
+  const addHrCandidate = (studentUserId: string) => runAction(async () => {
+    const result = await placementApi.createHrCandidate(accessToken, studentUserId);
+    setHrCandidates(current => [result.candidate, ...current]);
+    setHrCandidateSources(current => current.filter(
+      candidate => candidate.sourceStudentUserId !== studentUserId,
+    ));
+  });
+
   const evaluateHrCandidate = (
     candidateId: string,
     jobDescriptionId: string,
   ) => runAction(async () => {
-    const result = await placementApi.evaluateMockHrCandidate(
+    const result = await placementApi.evaluateHrCandidate(
       accessToken,
       candidateId,
       jobDescriptionId,
     );
-    setMockHrCandidates((current) => current.map((candidate) =>
+    setHrCandidates((current) => current.map((candidate) =>
       candidate.id === candidateId
-        ? { ...candidate, evaluations: [...candidate.evaluations, result.evaluation] }
+        ? { ...candidate, evaluations: [result.evaluation, ...candidate.evaluations] }
         : candidate,
     ));
   });
 
   const advanceHrCandidate = (
     candidateId: string,
-    stage: MockAtsStage,
+    stage: AtsStage,
   ) => runAction(async () => {
-    const result = await placementApi.updateMockHrCandidateStage(accessToken, candidateId, stage);
-    setMockHrCandidates((current) => current.map((candidate) =>
+    const result = await placementApi.updateHrCandidateStage(accessToken, candidateId, stage);
+    setHrCandidates((current) => current.map((candidate) =>
       candidate.id === candidateId ? result.candidate : candidate,
     ));
   });
 
-  const submitMockAttendanceScan = () => runAction(async () => {
-    if (!selectedAttendanceDrive || !barcodeValue.trim()) {
-      throw new Error('Choose a mock drive and enter a barcode identifier.');
+  const createHrReport = () => runAction(async () => {
+    const title = hrReportTitle.trim() ||
+      `Screening report ${new Date().toLocaleDateString()}`;
+    const result = await placementApi.createHrScreeningReport(accessToken, title);
+    setHrReports(current => [result.report, ...current]);
+    setHrReportTitle('');
+  });
+
+  const downloadHrEvaluations = () => runAction(async () => {
+    const link = await placementApi.createHrEvaluationDownloadLink(accessToken);
+    if (!/^hr\/exports\/evaluations\.xlsx\/download\/[A-Za-z0-9_-]{43}$/.test(link.path)) {
+      throw new Error('The evaluation export service returned an invalid link.');
     }
-    await placementApi.scanMockAttendance(accessToken, selectedAttendanceDrive, barcodeValue);
+    await Linking.openURL(new URL(link.path, `${getApiBaseUrl()}/`).toString());
+  });
+
+  const updateHrJobStatus = (job: HrJob) => runAction(async () => {
+    const result = await placementApi.updateHrJobStatus(
+      accessToken,
+      job.id,
+      job.status === 'active' ? 'closed' : 'active',
+    );
+    setHrJobs(current => current.map(item => item.id === job.id ? result.job : item));
+  });
+
+  const downloadResume = () => runAction(async () => {
+    const link = await placementApi.createResumeDownloadLink(accessToken);
+    if (!/^downloads\/resume\/[A-Za-z0-9_-]{43}$/.test(link.path)) {
+      throw new Error('The resume download service returned an invalid link.');
+    }
+    const url = new URL(link.path, `${getApiBaseUrl()}/`).toString();
+    await Linking.openURL(url);
+  });
+
+  const submitAttendanceScan = () => runAction(async () => {
+    if (!selectedAttendanceDrive || !barcodeValue.trim()) {
+      throw new Error('Choose a drive and enter the registered student USN.');
+    }
+    await placementApi.scanAttendance(accessToken, selectedAttendanceDrive, barcodeValue);
     setBarcodeValue('');
     await loadSection('attendance');
   });
 
-  const correctMockAttendance = (
+  const correctAttendance = (
     recordId: string,
     status: 'yes' | 'no',
   ) => runAction(async () => {
-    await placementApi.correctMockAttendance(
+    await placementApi.correctAttendance(
       accessToken,
       recordId,
       status,
@@ -651,6 +1097,57 @@ function AuthenticatedRoleWorkspace({
       <Text style={styles.detail}>
         Profile editing: {profile?.profile_locked ? 'Locked' : 'Open'}
       </Text>
+      <Text style={styles.label}>Personal email</Text>
+      <TextInput
+        accessibilityLabel="Profile personal email"
+        autoCapitalize="none"
+        editable={!profile?.profile_locked}
+        keyboardType="email-address"
+        onChangeText={setProfilePersonalEmail}
+        style={styles.input}
+        value={profilePersonalEmail}
+      />
+      <Text style={styles.label}>Address</Text>
+      <TextInput
+        accessibilityLabel="Profile address"
+        editable={!profile?.profile_locked}
+        multiline
+        onChangeText={setProfileAddress}
+        placeholder="Current address"
+        style={[styles.input, styles.multiline]}
+        value={profileAddress}
+      />
+      <Text style={styles.label}>Date of birth (YYYY-MM-DD)</Text>
+      <TextInput
+        accessibilityLabel="Profile date of birth"
+        editable={!profile?.profile_locked}
+        onChangeText={setProfileDateOfBirth}
+        placeholder="YYYY-MM-DD"
+        style={styles.input}
+        value={profileDateOfBirth}
+      />
+      <Text style={styles.label}>Gender</Text>
+      <View style={styles.inline}>
+        {[
+          { value: '', label: 'Not specified' },
+          { value: 'female', label: 'Female' },
+          { value: 'male', label: 'Male' },
+          { value: 'non_binary', label: 'Non-binary' },
+          { value: 'prefer_not_to_say', label: 'Prefer not to say' },
+        ].map((option) => (
+          <Pressable
+            accessibilityRole="button"
+            disabled={profile?.profile_locked}
+            key={option.value || 'not-specified'}
+            onPress={() => setProfileGender(option.value)}
+            style={[styles.choice, profileGender === option.value && styles.choiceSelected]}
+          >
+            <Text style={profileGender === option.value ? styles.choiceSelectedText : styles.choiceText}>
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <Text style={styles.label}>Phone number</Text>
       <TextInput
         accessibilityLabel="Profile phone number"
@@ -678,6 +1175,15 @@ function AuthenticatedRoleWorkspace({
         style={styles.input}
         value={profileSemester}
       />
+      <Text style={styles.label}>Undergraduate degree</Text>
+      <TextInput
+        accessibilityLabel="Undergraduate degree"
+        editable={!profile?.profile_locked}
+        onChangeText={setUndergraduateDegree}
+        placeholder="e.g. B.E. in Computer Science"
+        style={styles.input}
+        value={undergraduateDegree}
+      />
       <Text style={styles.label}>Master's degree details</Text>
       <TextInput
         accessibilityLabel="Master's degree details"
@@ -686,6 +1192,42 @@ function AuthenticatedRoleWorkspace({
         placeholder="Degree, institution, year and result"
         style={styles.input}
         value={masterDetails}
+      />
+      <Text style={styles.label}>Master's specialization</Text>
+      <TextInput
+        accessibilityLabel="Master's specialization"
+        editable={!profile?.profile_locked}
+        onChangeText={setMastersSpecialization}
+        style={styles.input}
+        value={mastersSpecialization}
+      />
+      <Text style={styles.label}>10th percentage</Text>
+      <TextInput
+        accessibilityLabel="10th percentage"
+        editable={!profile?.profile_locked}
+        keyboardType="decimal-pad"
+        onChangeText={setTenthPercentage}
+        style={styles.input}
+        value={tenthPercentage}
+      />
+      <Text style={styles.label}>12th percentage</Text>
+      <TextInput
+        accessibilityLabel="12th percentage"
+        editable={!profile?.profile_locked}
+        keyboardType="decimal-pad"
+        onChangeText={setTwelfthPercentage}
+        style={styles.input}
+        value={twelfthPercentage}
+      />
+      <Text style={styles.label}>Career summary</Text>
+      <TextInput
+        accessibilityLabel="Career summary"
+        editable={!profile?.profile_locked}
+        multiline
+        onChangeText={setCareerSummary}
+        placeholder="A short summary of your academic and career interests"
+        style={[styles.input, styles.multiline]}
+        value={careerSummary}
       />
       <Text style={styles.label}>GitHub profile</Text>
       <TextInput
@@ -718,34 +1260,124 @@ function AuthenticatedRoleWorkspace({
         style={styles.input}
         value={technicalSkills}
       />
-      <Text style={styles.label}>Featured project</Text>
-      <TextInput
-        accessibilityLabel="Project name"
-        editable={!profile?.profile_locked}
-        onChangeText={setProjectName}
-        placeholder="Project name"
-        style={styles.input}
-        value={projectName}
-      />
-      <TextInput
-        accessibilityLabel="Project description"
-        editable={!profile?.profile_locked}
-        multiline
-        onChangeText={setProjectDescription}
-        placeholder="Project description and your contribution"
-        style={[styles.input, styles.multiline]}
-        value={projectDescription}
-      />
-      <TextInput
-        accessibilityLabel="Project proof URL"
-        autoCapitalize="none"
-        editable={!profile?.profile_locked}
-        keyboardType="url"
-        onChangeText={setProjectProofUrl}
-        placeholder="https://... project proof"
-        style={styles.input}
-        value={projectProofUrl}
-      />
+      <Text style={styles.label}>Portfolio and experience</Text>
+      {portfolioDrafts.map((item, index) => (
+        <View key={item.id ?? `new-portfolio-${index}`} style={styles.question}>
+          <View style={styles.inline}>
+            {([
+              ['project', 'Project'],
+              ['internship', 'Internship'],
+              ['research', 'Research'],
+              ['achievement', 'Achievement'],
+              ['certification', 'Certification'],
+            ] as Array<[EditablePortfolioType, string]>).map(([type, label]) => (
+              <Pressable
+                accessibilityRole="button"
+                disabled={profile?.profile_locked}
+                key={type}
+                onPress={() => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+                  draftIndex === index ? { ...draft, type } : draft
+                )))}
+                style={[styles.choice, item.type === type && styles.choiceSelected]}
+              >
+                <Text style={item.type === type ? styles.choiceSelectedText : styles.choiceText}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            accessibilityLabel={`Portfolio item ${index + 1} title`}
+            editable={!profile?.profile_locked}
+            onChangeText={title => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+              draftIndex === index ? { ...draft, title } : draft
+            )))}
+            placeholder="Title or role"
+            style={styles.input}
+            value={item.title}
+          />
+          <TextInput
+            accessibilityLabel={`Portfolio item ${index + 1} organization`}
+            editable={!profile?.profile_locked}
+            onChangeText={organization => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+              draftIndex === index ? { ...draft, organization } : draft
+            )))}
+            placeholder="Organization / issuer"
+            style={styles.input}
+            value={item.organization}
+          />
+          <TextInput
+            accessibilityLabel={`Portfolio item ${index + 1} description`}
+            editable={!profile?.profile_locked}
+            multiline
+            onChangeText={description => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+              draftIndex === index ? { ...draft, description } : draft
+            )))}
+            placeholder="Description"
+            style={[styles.input, styles.multiline]}
+            value={item.description}
+          />
+          <View style={styles.inline}>
+            <TextInput
+              accessibilityLabel={`Portfolio item ${index + 1} start date`}
+              editable={!profile?.profile_locked}
+              onChangeText={startDate => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+                draftIndex === index ? { ...draft, startDate } : draft
+              )))}
+              placeholder="Start date"
+              style={[styles.input, styles.inlineInput]}
+              value={item.startDate}
+            />
+            <TextInput
+              accessibilityLabel={`Portfolio item ${index + 1} end date`}
+              editable={!profile?.profile_locked}
+              onChangeText={endDate => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+                draftIndex === index ? { ...draft, endDate } : draft
+              )))}
+              placeholder="End date"
+              style={[styles.input, styles.inlineInput]}
+              value={item.endDate}
+            />
+          </View>
+          <TextInput
+            accessibilityLabel={`Portfolio item ${index + 1} proof URL`}
+            autoCapitalize="none"
+            editable={!profile?.profile_locked}
+            keyboardType="url"
+            onChangeText={proofUrl => setPortfolioDrafts(current => current.map((draft, draftIndex) => (
+              draftIndex === index ? { ...draft, proofUrl } : draft
+            )))}
+            placeholder="Proof or credential URL"
+            style={styles.input}
+            value={item.proofUrl}
+          />
+          {!profile?.profile_locked ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setPortfolioDrafts(current => current.filter((_, draftIndex) => draftIndex !== index))}
+              style={styles.choice}
+            >
+              <Text style={styles.choiceText}>Remove item</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ))}
+      {!profile?.profile_locked ? (
+        <PrimaryButton
+          onPress={() => setPortfolioDrafts(current => [...current, {
+            type: 'project',
+            data: {},
+            title: '',
+            description: '',
+            organization: '',
+            startDate: '',
+            endDate: '',
+            proofUrl: '',
+          }])}
+          title="Add portfolio item"
+          color={colors.teal}
+        />
+      ) : null}
       {profile?.profile_locked ? (
         <Text style={styles.muted}>This profile is locked. Submit a correction request for HOD review.</Text>
       ) : (
@@ -773,6 +1405,35 @@ function AuthenticatedRoleWorkspace({
         Eligibility: {drive.eligible ? 'Eligible' : 'Not eligible'} ·{' '}
         {drive.registrationOpen ? 'Registration open' : 'Registration closed'}
       </Text>
+      {drive.min_tenth_percentage != null ? (
+        <Text style={styles.detail}>Minimum 10th percentage: {drive.min_tenth_percentage}%</Text>
+      ) : null}
+      {drive.min_twelfth_percentage != null ? (
+        <Text style={styles.detail}>Minimum 12th percentage: {drive.min_twelfth_percentage}%</Text>
+      ) : null}
+      {drive.ineligibleReasons.map((reason) => (
+        <Text key={reason} style={styles.muted}>{reason}</Text>
+      ))}
+      {drive.bond_required && (!drive.registration_id || drive.registration_status === 'withdrawn') ? (
+        <View style={styles.question}>
+          <Text style={styles.label}>Required bond terms</Text>
+          <Text style={styles.detail}>{drive.bond_details}</Text>
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: bondAcceptances[drive.id] ?? drive.bond_accepted }}
+            onPress={() => setBondAcceptances(current => ({
+              ...current,
+              [drive.id]: !(current[drive.id] ?? drive.bond_accepted),
+            }))}
+            style={styles.preferenceRow}
+          >
+            <Text style={styles.detail}>I accept these bond terms</Text>
+            <Text style={styles.status}>
+              {(bondAcceptances[drive.id] ?? drive.bond_accepted) ? 'Accepted' : 'Not accepted'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
       {drive.registration_id ? (
         <Text style={styles.status}>Application: {display(drive.registration_status)}</Text>
       ) : null}
@@ -845,7 +1506,9 @@ function AuthenticatedRoleWorkspace({
               onChangeText={(text) => updateAnswer(
                 drive.id,
                 question.id,
-                question.answer_type === 'number' ? Number(text) : text,
+                question.answer_type === 'number'
+                  ? (text.trim() ? Number(text) : undefined)
+                  : text,
               )}
               style={styles.input}
               value={answer === undefined ? '' : String(answer)}
@@ -853,12 +1516,22 @@ function AuthenticatedRoleWorkspace({
           </View>
         );
       })}
-      {role === 'student' && drive.eligible && drive.registrationOpen && !drive.registration_id ? (
+      {role === 'student' && drive.eligible && drive.registrationOpen
+        && (!drive.registration_id || drive.registration_status === 'withdrawn') ? (
         <PrimaryButton
-          disabled={isSubmitting}
+          disabled={isSubmitting || (drive.bond_required && !(bondAcceptances[drive.id] ?? drive.bond_accepted))}
           loading={isSubmitting}
           onPress={() => register(drive)}
-          title="Register for drive"
+          title={drive.registration_status === 'withdrawn' ? 'Apply again' : 'Register for drive'}
+        />
+      ) : null}
+      {role === 'student' && drive.registration_status === 'registered'
+        && drive.registrationOpen && !drive.application_locked ? (
+        <PrimaryButton
+          color={colors.danger}
+          disabled={isSubmitting}
+          onPress={() => withdraw(drive)}
+          title="Withdraw application"
         />
       ) : null}
     </View>
@@ -894,11 +1567,111 @@ function AuthenticatedRoleWorkspace({
           <Text style={styles.cardTitle}>Welcome, {session.user.displayName}</Text>
           <Text style={styles.detail}>Signed in as {roleTitle}</Text>
           <Text style={styles.detail}>Account: {session.user.identifier}</Text>
-          {session.user.departmentCode ? (
-            <Text style={styles.detail}>Department: {session.user.departmentCode}</Text>
+          {session.user.departmentCodes.length ? (
+            <Text style={styles.detail}>Departments: {session.user.departmentCodes.join(', ')}</Text>
           ) : null}
-          <Text style={styles.muted}>Workspace data is loaded from the independent mobile service.</Text>
+          <Text style={styles.muted}>Placement workflows load persistent data from PostgreSQL.</Text>
         </View>
+      );
+    }
+    if (activeSection === 'admin-staff') {
+      const staffRoles: StaffRole[] = [
+        'faculty_mgmt',
+        'principal',
+        'placement_dean',
+        'hod',
+        'pcc',
+        'fpc',
+        'spc',
+        'hr',
+      ];
+      const departmentScoped = ['hod', 'pcc', 'fpc', 'spc'].includes(staffRole);
+      return (
+        <>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Invite staff account</Text>
+            <TextInput
+              accessibilityLabel="Staff member name"
+              onChangeText={setStaffName}
+              placeholder="Full name"
+              style={styles.input}
+              value={staffName}
+            />
+            <TextInput
+              accessibilityLabel="Staff member email"
+              autoCapitalize="none"
+              keyboardType="email-address"
+              onChangeText={setStaffEmail}
+              placeholder="Email address"
+              style={styles.input}
+              value={staffEmail}
+            />
+            <Text style={styles.label}>Role</Text>
+            <View style={styles.inline}>
+              {staffRoles.map((staffRoleOption) => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={staffRoleOption}
+                  onPress={() => {
+                    setStaffRole(staffRoleOption);
+                    if (!['hod', 'pcc', 'fpc', 'spc'].includes(staffRoleOption)) {
+                      setStaffDepartments([]);
+                    }
+                  }}
+                  style={[styles.choice, staffRole === staffRoleOption && styles.choiceSelected]}
+                >
+                  <Text style={staffRole === staffRoleOption ? styles.choiceSelectedText : styles.choiceText}>
+                    {ROLE_LABELS[staffRoleOption]}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {departmentScoped ? (
+              <>
+                <Text style={styles.label}>Assigned departments</Text>
+                <View style={styles.inline}>
+                  {DEPARTMENTS.map((department) => {
+                    const selected = staffDepartments.includes(department.code);
+                    return (
+                      <Pressable
+                        accessibilityRole="button"
+                        key={department.code}
+                        onPress={() => setStaffDepartments(current => selected
+                          ? current.filter(code => code !== department.code)
+                          : [...current, department.code])}
+                        style={[styles.choice, selected && styles.choiceSelected]}
+                      >
+                        <Text style={selected ? styles.choiceSelectedText : styles.choiceText}>
+                          {department.code}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
+            {staffInviteNotice ? <Text style={styles.status}>{staffInviteNotice}</Text> : null}
+            <Text style={styles.muted}>
+              New accounts receive a random unusable password. Password setup uses the existing reset flow; no password is displayed here.
+            </Text>
+            <PrimaryButton
+              disabled={isSubmitting}
+              loading={isSubmitting}
+              onPress={inviteStaff}
+              title="Create staff account"
+            />
+          </View>
+          {staffAccounts.map((staff) => (
+            <View key={staff.id} style={styles.card}>
+              <Text style={styles.cardTitle}>{staff.displayName}</Text>
+              <Text style={styles.detail}>{staff.email ?? staff.identifier}</Text>
+              <Text style={styles.detail}>
+                {ROLE_LABELS[staff.role]} · {staff.departmentCodes.join(', ') || 'No department'}
+              </Text>
+              <Text style={styles.muted}>Account: {staff.accountStatus}</Text>
+            </View>
+          ))}
+        </>
       );
     }
     if (activeSection === 'profile') {
@@ -970,9 +1743,32 @@ function AuthenticatedRoleWorkspace({
             <TextInput accessibilityLabel="Drive timezone" onChangeText={setTimezone} placeholder="IANA timezone" style={styles.input} value={timezone} />
             <TextInput accessibilityLabel="Minimum CGPA" keyboardType="decimal-pad" onChangeText={setMinCgpa} placeholder="Minimum CGPA" style={styles.input} value={minCgpa} />
             <TextInput accessibilityLabel="Maximum active backlogs" keyboardType="number-pad" onChangeText={setMaxBacklogs} placeholder="Maximum active backlogs" style={styles.input} value={maxBacklogs} />
-            <Text style={styles.label}>Eligible departments (none selected means all departments)</Text>
+            <TextInput accessibilityLabel="Minimum 10th percentage" keyboardType="decimal-pad" onChangeText={setMinTenthPercentage} placeholder="Minimum 10th percentage (optional)" style={styles.input} value={minTenthPercentage} />
+            <TextInput accessibilityLabel="Minimum 12th percentage" keyboardType="decimal-pad" onChangeText={setMinTwelfthPercentage} placeholder="Minimum 12th percentage (optional)" style={styles.input} value={minTwelfthPercentage} />
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: driveBondRequired }}
+              onPress={() => setDriveBondRequired(current => !current)}
+              style={styles.preferenceRow}
+            >
+              <Text style={styles.detail}>Require bond acceptance</Text>
+              <Text style={styles.status}>{driveBondRequired ? 'On' : 'Off'}</Text>
+            </Pressable>
+            {driveBondRequired ? (
+              <TextInput
+                accessibilityLabel="Required bond terms"
+                multiline
+                onChangeText={setDriveBondDetails}
+                placeholder="Enter the bond terms students must accept"
+                style={[styles.input, styles.multiline]}
+                value={driveBondDetails}
+              />
+            ) : null}
+            <Text style={styles.label}>Eligible departments (select at least one)</Text>
             <View style={styles.inline}>
-              {DEPARTMENTS.map((department) => {
+              {DEPARTMENTS.filter((department) => (
+                role !== 'pcc' || session.user.departmentCodes.includes(department.code)
+              )).map((department) => {
                 const selected = driveDepartmentCodes.includes(department.code);
                 return (
                   <Pressable
@@ -992,14 +1788,96 @@ function AuthenticatedRoleWorkspace({
                 );
               })}
             </View>
-            <TextInput
-              accessibilityLabel="Custom application question"
-              onChangeText={setDriveQuestion}
-              placeholder="Optional required application question"
-              style={styles.input}
-              value={driveQuestion}
+            <Text style={styles.label}>Custom application questions</Text>
+            {driveQuestions.map((question, index) => (
+              <View key={`drive-question-${index}`} style={styles.question}>
+                <TextInput
+                  accessibilityLabel={`Question ${index + 1}`}
+                  onChangeText={prompt => setDriveQuestions(current => current.map((item, questionIndex) => (
+                    questionIndex === index ? { ...item, prompt } : item
+                  )))}
+                  placeholder="Question prompt"
+                  style={styles.input}
+                  value={question.prompt}
+                />
+                <View style={styles.inline}>
+                  {([
+                    ['text', 'Text'],
+                    ['number', 'Number'],
+                    ['boolean', 'Yes / no'],
+                    ['single_choice', 'Single choice'],
+                    ['multiple_choice', 'Multiple choice'],
+                  ] as const).map(([answerType, label]) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      key={answerType}
+                      onPress={() => setDriveQuestions(current => current.map((item, questionIndex) => (
+                        questionIndex === index ? { ...item, answerType } : item
+                      )))}
+                      style={[styles.choice, question.answerType === answerType && styles.choiceSelected]}
+                    >
+                      <Text style={question.answerType === answerType ? styles.choiceSelectedText : styles.choiceText}>
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {question.answerType === 'single_choice' || question.answerType === 'multiple_choice' ? (
+                  <TextInput
+                    accessibilityLabel={`Question ${index + 1} options`}
+                    onChangeText={optionsText => setDriveQuestions(current => current.map((item, questionIndex) => (
+                      questionIndex === index ? { ...item, optionsText } : item
+                    )))}
+                    placeholder="Comma-separated options"
+                    style={styles.input}
+                    value={question.optionsText}
+                  />
+                ) : null}
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: question.required }}
+                  onPress={() => setDriveQuestions(current => current.map((item, questionIndex) => (
+                    questionIndex === index ? { ...item, required: !item.required } : item
+                  )))}
+                  style={styles.preferenceRow}
+                >
+                  <Text style={styles.detail}>Required</Text>
+                  <Text style={styles.status}>{question.required ? 'Yes' : 'No'}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setDriveQuestions(current => current.filter((_, questionIndex) => questionIndex !== index))}
+                  style={styles.choice}
+                >
+                  <Text style={styles.choiceText}>Remove question</Text>
+                </Pressable>
+              </View>
+            ))}
+            <PrimaryButton
+              color={colors.teal}
+              disabled={isSubmitting || driveQuestions.length >= 15}
+              onPress={() => setDriveQuestions(current => [...current, {
+                prompt: '',
+                answerType: 'text',
+                required: false,
+                optionsText: '',
+              }])}
+              title="Add question"
             />
-            <PrimaryButton disabled={isSubmitting} loading={isSubmitting} onPress={createDrive} title="Publish drive" />
+            <PrimaryButton
+              disabled={isSubmitting}
+              loading={isSubmitting}
+              onPress={saveDrive}
+              title={editingDriveId ? 'Save drive changes' : 'Publish drive'}
+            />
+            {editingDriveId ? (
+              <PrimaryButton
+                color={colors.teal}
+                disabled={isSubmitting}
+                onPress={resetDriveForm}
+                title="Stop editing"
+              />
+            ) : null}
           </View>
           {pccDrives.map((drive, index) => {
             const driveId = String(drive.id ?? '');
@@ -1009,6 +1887,42 @@ function AuthenticatedRoleWorkspace({
                 <Text style={styles.cardTitle}>{display(drive.company_name)} — {display(drive.title)}</Text>
                 <Text style={styles.detail}>Status: {display(drive.status)}</Text>
                 <Text style={styles.detail}>Deadline: {display(drive.registration_deadline)}</Text>
+                <View style={styles.inline}>
+                  {role !== 'pcc' || (
+                    Array.isArray(drive.departments) &&
+                    drive.departments.every(department => session.user.departmentCodes.includes(String(department)))
+                  ) ? (
+                    <PrimaryButton onPress={() => editDrive(driveId)} title="Edit details" />
+                  ) : null}
+                  {drive.status === 'draft' ? (
+                    <PrimaryButton
+                      color={colors.teal}
+                      onPress={() => updateDriveStatus(driveId, 'open')}
+                      title="Publish"
+                    />
+                  ) : null}
+                  {drive.status === 'open' ? (
+                    <PrimaryButton
+                      color={colors.teal}
+                      onPress={() => updateDriveStatus(driveId, 'closed')}
+                      title="Close registration"
+                    />
+                  ) : null}
+                  {drive.status === 'closed' && new Date(String(drive.registration_deadline)).getTime() > Date.now() ? (
+                    <PrimaryButton
+                      color={colors.teal}
+                      onPress={() => updateDriveStatus(driveId, 'open')}
+                      title="Reopen registration"
+                    />
+                  ) : null}
+                  {drive.status === 'draft' || drive.status === 'open' || drive.status === 'closed' ? (
+                    <PrimaryButton
+                      color={colors.danger}
+                      onPress={() => updateDriveStatus(driveId, 'cancelled')}
+                      title="Cancel drive"
+                    />
+                  ) : null}
+                </View>
                 <Text style={styles.label}>Reminders (24h, 6h, 2h): {reminderCount}</Text>
                 <View style={styles.inline}>
                   {[0, 1, 2, 3].map((count) => (
@@ -1074,8 +1988,56 @@ function AuthenticatedRoleWorkspace({
     if (activeSection === 'resume') {
       return (
         <>
+          {resumePreview ? (
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>{resumePreview.fullName}</Text>
+              <Text style={styles.detail}>
+                {resumePreview.studentNumber} · {resumePreview.department}
+              </Text>
+              <Text style={styles.detail}>
+                {resumePreview.email} · {resumePreview.mobile}
+              </Text>
+              {resumePreview.github ? <Text style={styles.detail}>GitHub: {resumePreview.github}</Text> : null}
+              {resumePreview.linkedin ? <Text style={styles.detail}>LinkedIn: {resumePreview.linkedin}</Text> : null}
+              {resumePreview.summary ? (
+                <>
+                  <Text style={styles.label}>Profile</Text>
+                  <Text style={styles.detail}>{resumePreview.summary}</Text>
+                </>
+              ) : null}
+              {([
+                ['Education', resumePreview.education],
+                ['Skills', resumePreview.skills],
+                ['Projects', resumePreview.projects],
+                ['Internships', resumePreview.internships],
+                ['Research', resumePreview.research],
+                ['Certifications', resumePreview.certifications],
+                ['Achievements', resumePreview.achievements],
+              ] as Array<[string, string[]]>).map(([title, items]) => (
+                items.length ? (
+                  <View key={title} style={styles.question}>
+                    <Text style={styles.label}>{title}</Text>
+                    {items.map((item, index) => (
+                      <Text key={`${title}-${index}`} style={styles.detail}>- {item}</Text>
+                    ))}
+                  </View>
+                ) : null
+              ))}
+              {resumePreview.missingSections.length ? (
+                <Text style={styles.muted}>
+                  Add to your profile for a fuller resume: {resumePreview.missingSections.join(', ')}.
+                </Text>
+              ) : null}
+              <PrimaryButton
+                disabled={isSubmitting}
+                loading={isSubmitting}
+                onPress={downloadResume}
+                title="Download PDF"
+              />
+            </View>
+          ) : <Text style={styles.muted}>Resume preview is not available.</Text>}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Generate resume from verified profile data</Text>
+            <Text style={styles.cardTitle}>Save a resume draft</Text>
             <TextInput
               accessibilityLabel="Resume title"
               onChangeText={setResumeTitle}
@@ -1093,15 +2055,13 @@ function AuthenticatedRoleWorkspace({
               title="Generate resume draft"
             />
             <Text style={styles.muted}>
-              This creates a server-stored resume draft. PDF download and sharing need file-storage and native document support.
+              Saved drafts preserve a snapshot of your PostgreSQL profile and portfolio data.
             </Text>
           </View>
           {generatedResume ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>{generatedResume.title}</Text>
-              <Text style={styles.detail}>
-                {JSON.stringify(generatedResume.content, null, 2)}
-              </Text>
+              <Text style={styles.detail}>Saved resume snapshot opened. The preview above reflects your current profile.</Text>
             </View>
           ) : null}
           {resumes.map((resume) => (
@@ -1124,7 +2084,25 @@ function AuthenticatedRoleWorkspace({
       return (
         <>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Placement assistance opt-out</Text>
+            <Text style={styles.cardTitle}>Opt out of a placement drive</Text>
+            <Text style={styles.label}>Choose a drive</Text>
+            <View style={styles.inline}>
+              {drives.filter((drive) => drive.eligible).map((drive) => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={drive.id}
+                  onPress={() => setSelectedOptOutDriveId(drive.id)}
+                  style={[styles.choice, selectedOptOutDriveId === drive.id && styles.choiceSelected]}
+                >
+                  <Text style={selectedOptOutDriveId === drive.id ? styles.choiceSelectedText : styles.choiceText}>
+                    {drive.company_name} — {drive.title}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {!drives.some((drive) => drive.eligible) ? (
+              <Text style={styles.muted}>No drives are available for an opt-out request.</Text>
+            ) : null}
             <TextInput
               accessibilityLabel="Opt-out reason"
               multiline
@@ -1134,13 +2112,9 @@ function AuthenticatedRoleWorkspace({
               value={optOutReason}
             />
             <PrimaryButton
-              disabled={isSubmitting}
+              disabled={isSubmitting || !selectedOptOutDriveId}
               loading={isSubmitting}
-              onPress={() => runAction(async () => {
-                await placementApi.submitOptOut(accessToken, optOutReason);
-                setOptOutReason('');
-                await loadSection('opt-outs');
-              })}
+              onPress={submitOptOut}
               title="Submit opt-out form"
             />
           </View>
@@ -1166,19 +2140,7 @@ function AuthenticatedRoleWorkspace({
             <PrimaryButton
               disabled={isSubmitting}
               loading={isSubmitting}
-              onPress={() => runAction(async () => {
-                await placementApi.submitOffCampusOffer(accessToken, {
-                  companyName: offerCompany,
-                  roleTitle: offerRole,
-                  packageLpa: Number(offerPackage),
-                  offerDate: offerDate || null,
-                });
-                setOfferCompany('');
-                setOfferRole('');
-                setOfferPackage('');
-                setOfferDate('');
-                await loadSection('offers');
-              })}
+              onPress={submitOffer}
               title="Submit offer"
             />
           </View>
@@ -1202,10 +2164,7 @@ function AuthenticatedRoleWorkspace({
           ) : (
             <PrimaryButton
               disabled={isSubmitting}
-              onPress={() => runAction(async () => {
-                await placementApi.acceptBond(accessToken, String(bond.id));
-                await loadSection('bonds');
-              })}
+              onPress={() => confirmBondAcceptance(String(bond.id))}
               title="Accept bond terms"
             />
           )}
@@ -1225,6 +2184,20 @@ function AuthenticatedRoleWorkspace({
           ) : (
             <>
               <Text style={styles.muted}>Ask your HOD to unlock your profile for correction.</Text>
+              <TextInput
+                accessibilityLabel="Correction field"
+                onChangeText={setCorrectionFieldName}
+                placeholder="Field: mobile, cgpa, semester, etc."
+                style={styles.input}
+                value={correctionFieldName}
+              />
+              <TextInput
+                accessibilityLabel="Corrected value"
+                onChangeText={setCorrectionValue}
+                placeholder="Correct value"
+                style={styles.input}
+                value={correctionValue}
+              />
               <TextInput
                 accessibilityLabel="Correction reason"
                 multiline
@@ -1336,7 +2309,7 @@ function AuthenticatedRoleWorkspace({
             <PrimaryButton
               disabled={isSubmitting}
               onPress={() => runAction(async () => {
-                await placementApi.verifyFpcStudent(accessToken, student.user_id, 'correction_required');
+                await placementApi.verifyFpcStudent(accessToken, student.user_id, 'rejected');
                 await loadSection('fpc-verification');
               })}
               title="Needs correction"
@@ -1350,7 +2323,7 @@ function AuthenticatedRoleWorkspace({
       return (
         <>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Send department notice</Text>
+            <Text style={styles.cardTitle}>Publish department notice</Text>
             <TextInput
               accessibilityLabel="Department notice"
               multiline
@@ -1362,12 +2335,8 @@ function AuthenticatedRoleWorkspace({
             <PrimaryButton
               disabled={isSubmitting}
               loading={isSubmitting}
-              onPress={() => runAction(async () => {
-                await placementApi.createSpcNotice(accessToken, noticeMessage);
-                setNoticeMessage('');
-                await loadSection('spc-notices');
-              })}
-              title="Send notice"
+              onPress={confirmNoticePublication}
+              title="Review and publish notice"
             />
           </View>
           {notices.map((notice) => (
@@ -1397,10 +2366,10 @@ function AuthenticatedRoleWorkspace({
       return (
         <>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Mock barcode attendance</Text>
+            <Text style={styles.cardTitle}>Placement drive attendance</Text>
             <Text style={styles.muted}>
-              Synthetic records only. Camera permission and live camera scanning are not configured.
-              Enter a mock barcode or use a compatible scanner in keyboard-entry mode.
+              Attendance is stored in PostgreSQL. Enter a registered student's USN or use a compatible
+              scanner in keyboard-entry mode; camera scanning is not configured.
             </Text>
             <View style={styles.inline}>
               {attendanceDrives.map((drive) => (
@@ -1420,17 +2389,17 @@ function AuthenticatedRoleWorkspace({
             {canManageAttendance ? (
               <>
                 <TextInput
-                  accessibilityLabel="Student barcode identifier"
+                  accessibilityLabel="Student USN or barcode"
                   autoCapitalize="characters"
                   onChangeText={setBarcodeValue}
-                  placeholder="GAT-DEMO-CSE-001"
+                  placeholder="Enter student USN"
                   style={styles.input}
                   value={barcodeValue}
                 />
                 <PrimaryButton
                   disabled={isSubmitting}
                   loading={isSubmitting}
-                  onPress={submitMockAttendanceScan}
+                  onPress={submitAttendanceScan}
                   title="Scan / mark attended"
                 />
                 <TextInput
@@ -1447,7 +2416,7 @@ function AuthenticatedRoleWorkspace({
             <View key={record.id} style={styles.card}>
               <Text style={styles.cardTitle}>{record.displayName} · {record.studentNumber}</Text>
               <Text style={styles.detail}>{record.department} · Attendance: {record.status.toUpperCase()}</Text>
-              <Text style={styles.muted}>Mock barcode: {record.barcode}</Text>
+              <Text style={styles.muted}>USN / barcode: {record.barcode}</Text>
               {record.scannedAt ? <Text style={styles.muted}>Scanned: {dateTime(record.scannedAt)}</Text> : null}
               {record.history.map((entry, index) => (
                 <Text key={`${record.id}-${index}`} style={styles.muted}>
@@ -1458,19 +2427,19 @@ function AuthenticatedRoleWorkspace({
                 <PrimaryButton
                   color={colors.amber}
                   disabled={isSubmitting || attendanceCorrectionReason.trim().length < 5}
-                  onPress={() => correctMockAttendance(record.id, 'no')}
+                  onPress={() => correctAttendance(record.id, 'no')}
                   title="Correct: mark absent"
                 />
               ) : null}
               {canManageAttendance && record.status !== 'yes' ? (
                 <PrimaryButton
                   disabled={isSubmitting || attendanceCorrectionReason.trim().length < 5}
-                  onPress={() => correctMockAttendance(record.id, 'yes')}
+                  onPress={() => correctAttendance(record.id, 'yes')}
                   title="Correct: mark attended"
                 />
               ) : null}
             </View>
-          )) : <Text style={styles.muted}>No mock attendance rows are available for this drive or department.</Text>}
+          )) : <Text style={styles.muted}>No registered students are available for this drive or department.</Text>}
         </>
       );
     }
@@ -1478,46 +2447,97 @@ function AuthenticatedRoleWorkspace({
       return (
         <>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Mock HR workspace</Text>
+            <Text style={styles.cardTitle}>HR candidate screening</Text>
             <Text style={styles.muted}>
-              Data is synthetic and stored only in backend process memory. Scoring uses deterministic rules;
-              no Gemini or external AI service is called.
+              Candidate details are read from verified PostgreSQL student profiles and stored as HR snapshots.
+              Evaluations use deterministic rules; no external AI service is called.
             </Text>
             <TextInput accessibilityLabel="HR job title" onChangeText={setHrJobTitle} placeholder="Job title" style={styles.input} value={hrJobTitle} />
             <TextInput accessibilityLabel="HR job description" multiline onChangeText={setHrJobDescription} placeholder="Job description" style={[styles.input, styles.multiline]} value={hrJobDescription} />
             <TextInput accessibilityLabel="HR required skills" onChangeText={setHrJobSkills} placeholder="Required skills, comma separated" style={styles.input} value={hrJobSkills} />
             <TextInput accessibilityLabel="HR minimum CGPA" keyboardType="decimal-pad" onChangeText={setHrMinimumCgpa} placeholder="Minimum CGPA (0–10)" style={styles.input} value={hrMinimumCgpa} />
-            <PrimaryButton disabled={isSubmitting} loading={isSubmitting} onPress={createHrJob} title="Create mock job description" />
+            <PrimaryButton disabled={isSubmitting} loading={isSubmitting} onPress={createHrJob} title="Create job description" />
           </View>
-          {mockHrJobs.map((job) => (
+          {hrJobs.map((job) => (
             <View key={job.id} style={styles.card}>
-              <Text style={styles.cardTitle}>{job.title} · MOCK</Text>
+              <Text style={styles.cardTitle}>{job.title}</Text>
               <Text style={styles.detail}>{job.description}</Text>
-              <Text style={styles.muted}>Minimum CGPA {job.minimumCgpa} · Skills: {job.requiredSkills.join(', ') || 'None specified'}</Text>
+              <Text style={styles.muted}>
+                {job.status} · Minimum CGPA {job.minimumCgpa} · Skills: {job.requiredSkills.join(', ') || 'None specified'}
+              </Text>
+              <PrimaryButton
+                disabled={isSubmitting}
+                onPress={() => updateHrJobStatus(job)}
+                title={job.status === 'active' ? 'Close job description' : 'Reopen job description'}
+              />
             </View>
           ))}
-          {mockHrCandidates.length ? mockHrCandidates.map((candidate) => {
-            const latestEvaluation = candidate.evaluations[candidate.evaluations.length - 1];
-            const nextStage = NEXT_MOCK_ATS_STAGE[candidate.stage];
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Add verified student candidate</Text>
+            <TextInput
+              accessibilityLabel="Search verified students"
+              onChangeText={setHrCandidateSearch}
+              placeholder="Search by name or USN"
+              style={styles.input}
+              value={hrCandidateSearch}
+            />
+            <PrimaryButton
+              disabled={isSubmitting}
+              onPress={searchHrCandidateSources}
+              title="Search verified students"
+            />
+            {hrCandidateSources.map(candidate => (
+              <View key={candidate.sourceStudentUserId} style={styles.registration}>
+                <Text style={styles.detail}>
+                  {candidate.displayName} · {candidate.studentNumber}
+                </Text>
+                <Text style={styles.muted}>
+                  {candidate.department} · {candidate.degree} · CGPA {candidate.cgpa}
+                </Text>
+                <PrimaryButton
+                  disabled={isSubmitting}
+                  onPress={() => addHrCandidate(candidate.sourceStudentUserId)}
+                  title="Add to HR candidate records"
+                />
+              </View>
+            ))}
+            {!hrCandidateSources.length ? (
+              <Text style={styles.muted}>No verified active student profiles are available to add.</Text>
+            ) : null}
+          </View>
+          {hrCandidates.length ? hrCandidates.map((candidate) => {
+            const latestEvaluation = candidate.evaluations[0];
+            const nextStage = NEXT_ATS_STAGE[candidate.stage];
             return (
               <View key={candidate.id} style={styles.card}>
                 <Text style={styles.cardTitle}>{candidate.displayName} · {candidate.studentNumber}</Text>
-                <Text style={styles.status}>SYNTHETIC DEMO PROFILE · {candidate.department}</Text>
+                <Text style={styles.status}>POSTGRESQL PROFILE SNAPSHOT · {candidate.department}</Text>
                 <Text style={styles.detail}>
-                  {candidate.degree} · Semester {candidate.semester} · CGPA {candidate.cgpa}
+                  {candidate.degree} · Semester {candidate.semester ?? '—'} · CGPA {candidate.cgpa}
                 </Text>
                 <Text style={styles.detail}>Skills: {candidate.skills.join(', ')}</Text>
                 <Text style={styles.detail}>
                   Internships: {candidate.internships} · Projects: {candidate.projects.length} · Certifications: {candidate.certifications.length}
                 </Text>
                 <Text style={styles.detail}>ATS stage: {candidate.stage.replace(/_/g, ' ')}</Text>
+                <View style={styles.registration}>
+                  <Text style={styles.detail}>Stage history</Text>
+                  {candidate.stageHistory.map((entry) => (
+                    <Text key={entry.id} style={styles.muted}>
+                      {entry.fromStage
+                        ? `${entry.fromStage.replace(/_/g, ' ')} → ${entry.stage.replace(/_/g, ' ')}`
+                        : `Candidate added: ${entry.stage.replace(/_/g, ' ')}`}
+                      {' · '}{dateTime(entry.changedAt)} · By {entry.changedBy}
+                    </Text>
+                  ))}
+                </View>
                 <Text style={styles.muted}>
                   Resume snapshot: {candidate.resumeSnapshot.filename} · {candidate.resumeSnapshot.status}; PDF download is unavailable.
                 </Text>
                 {candidate.resumeSnapshot.content.map((line) => (
                   <Text key={line} style={styles.muted}>{line}</Text>
                 ))}
-                {mockHrJobs.map((job) => (
+                {hrJobs.filter(job => job.status === 'active').map((job) => (
                   <PrimaryButton
                     key={`${candidate.id}-${job.id}`}
                     disabled={isSubmitting}
@@ -1529,7 +2549,7 @@ function AuthenticatedRoleWorkspace({
                 {latestEvaluation ? (
                   <View style={styles.registration}>
                     <Text style={styles.detail}>
-                      Mock rule score: {latestEvaluation.totalScore}/100 · {latestEvaluation.eligible ? 'Meets CGPA requirement' : 'Below CGPA requirement'}
+                      Screening score: {latestEvaluation.totalScore}/100 · {latestEvaluation.eligible ? 'Meets CGPA requirement' : 'Below CGPA requirement'}
                     </Text>
                     <Text style={styles.muted}>
                       Skill match {latestEvaluation.categoryScores.skillMatch}/5 · Academics {latestEvaluation.categoryScores.academics}/5 ·
@@ -1559,17 +2579,56 @@ function AuthenticatedRoleWorkspace({
                 ) : null}
               </View>
             );
-          }) : <Text style={styles.muted}>No candidate records are available in the mock HR service.</Text>}
+          }) : <Text style={styles.muted}>No HR candidate records are available.</Text>}
         </>
       );
     }
-    if (activeSection === 'hr-reports') {
-      return hrReports.length ? hrReports.map((report, index) => (
-        <View key={String(report.id ?? index)} style={styles.card}>
-          <Text style={styles.cardTitle}>{display(report.title)}</Text>
-          <Text style={styles.detail}>Created: {display(report.created_at)}</Text>
+    if (activeSection === 'hr-companies') {
+      return hrCompanies.length ? hrCompanies.map(company => (
+        <View key={company.id} style={styles.card}>
+          <Text style={styles.cardTitle}>{company.name}</Text>
+          <Text style={styles.detail}>
+            {company.industry ?? 'Industry not specified'} · {company.tier ?? 'Tier not set'}
+          </Text>
+          {company.website ? <Text style={styles.detail}>{company.website}</Text> : null}
         </View>
-      )) : <Text style={styles.muted}>No screening reports are available.</Text>;
+      )) : <Text style={styles.muted}>No shared company records are available.</Text>;
+    }
+    if (activeSection === 'hr-reports') {
+      return (
+        <>
+          <View style={styles.card}>
+            <TextInput
+              accessibilityLabel="Screening report title"
+              onChangeText={setHrReportTitle}
+              placeholder="Report title"
+              style={styles.input}
+              value={hrReportTitle}
+            />
+            <PrimaryButton
+              disabled={isSubmitting}
+              loading={isSubmitting}
+              onPress={createHrReport}
+              title="Save screening report"
+            />
+            <PrimaryButton
+              disabled={isSubmitting}
+              loading={isSubmitting}
+              onPress={downloadHrEvaluations}
+              title="Download evaluations as XLSX"
+            />
+          </View>
+          {hrReports.length ? hrReports.map((report, index) => (
+            <View key={String(report.id ?? index)} style={styles.card}>
+              <Text style={styles.cardTitle}>{display(report.title)}</Text>
+              <Text style={styles.detail}>Created: {display(report.created_at)}</Text>
+              <Text style={styles.detail}>
+                Evaluations: {display((report.input_summary as Record<string, unknown> | undefined)?.evaluationCount)}
+              </Text>
+            </View>
+          )) : <Text style={styles.muted}>No screening reports are available.</Text>}
+        </>
+      );
     }
     return <Text style={styles.muted}>This section is not available for this account.</Text>;
   };
@@ -1612,21 +2671,6 @@ function AuthenticatedRoleWorkspace({
           ))}
         </View>
 
-        {sessionError ? (
-          <View style={styles.warning}>
-            <Text style={styles.warningText}>
-              Your session could not be renewed. Check your connection and try again.
-            </Text>
-            <PrimaryButton
-              color={colors.teal}
-              onPress={() => retrySession().catch((error: unknown) => {
-                setRetryError(error instanceof Error ? error.message : 'Unable to renew your session.');
-              })}
-              title="Retry session"
-            />
-          </View>
-        ) : null}
-        {retryError ? <Text accessibilityRole="alert" style={styles.error}>{retryError}</Text> : null}
         {loadError ? <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text> : null}
         {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
         {logoutError ? <Text accessibilityRole="alert" style={styles.error}>{logoutError}</Text> : null}
@@ -1771,6 +2815,10 @@ const styles = StyleSheet.create({
     minHeight: 42,
     paddingHorizontal: 11,
     paddingVertical: 9,
+  },
+  inlineInput: {
+    flex: 1,
+    minWidth: 120,
   },
   multiline: {
     minHeight: 90,

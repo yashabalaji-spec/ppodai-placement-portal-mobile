@@ -24,6 +24,18 @@ export type AuthContext = {
 
 export type PublicUser = Omit<AuthContext, 'sessionId'>;
 
+export type StaffRole = Exclude<RoleCode, 'admin' | 'student'>;
+
+export type StaffRecord = {
+  id: string;
+  identifier: string;
+  email: string | null;
+  displayName: string;
+  role: StaffRole | 'admin';
+  departmentCodes: DepartmentCode[];
+  accountStatus: 'active' | 'disabled';
+};
+
 export type SessionRotationResult =
   | { status: 'rotated'; userId: string }
   | { status: 'replay' | 'expired' | 'revoked' | 'disabled' | 'invalid' };
@@ -73,6 +85,17 @@ export interface AuthRepository {
     now: Date;
   }): Promise<string | null>;
   getDepartment(code: DepartmentCode): Promise<{ code: DepartmentCode; name: string } | null>;
+  listStaff(): Promise<StaffRecord[]>;
+  inviteStaff(input: {
+    userId: string;
+    email: string;
+    displayName: string;
+    role: StaffRole;
+    departmentCodes: DepartmentCode[];
+    passwordHash: string;
+    actorUserId: string;
+    requestId: string;
+  }): Promise<StaffRecord>;
   recordAudit(event: AuthAuditEvent): Promise<void>;
 }
 

@@ -1,5 +1,7 @@
 # PPODAI Mobile Feature-Parity Tracker
 
+> **Historical audit:** The status rows below describe an earlier source-parity review and are not the current implementation status. The active PostgreSQL/MongoDB architecture and implemented endpoints are documented in the root and backend READMEs.
+
 This tracker reconciles the website source inventory with the separate native mobile application. Status applies only to this repository's implementation and is not evidence that the feature exists in production. A row may be marked **TESTED** only after its listed behavior has passed the relevant test. “Not applicable” means the web-only mechanism is intentionally replaced, not that its user-facing purpose has been silently omitted.
 
 Status values for this implementation pass: **COMPLETE**, **IN PROGRESS**, **MOCK IMPLEMENTED**, **NOT STARTED**, **BLOCKED**.

@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppScreen } from '../../components/AppScreen';
+import { useAuth } from '../../auth/AuthContext';
+import { workflowApi } from '../../services/workflowApi';
+import type { PlacementDrive } from '../../domain/placement';
 import { FeedbackMessage } from '../../components/FeedbackMessage';
 import { FormField } from '../../components/FormField';
 import { PrimaryButton } from '../../components/PrimaryButton';
@@ -18,7 +21,6 @@ import {
   mockNotificationPreferences,
 } from '../../data/mockRepositories';
 import {
-  calculateEligibility,
   isDuplicateRegistration,
   validateOffCampusOffer,
   validateResume,
@@ -31,10 +33,15 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Module'>;
 
 export function ModuleScreen({ route, navigation }: Props) {
   const { role, module } = route.params;
+  const { accessToken } = useAuth();
   const student = mockStudents[0];
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [registered, setRegistered] = useState<string[]>([]);
+  const [serverDrives, setServerDrives] = useState<PlacementDrive[]>([]);
+  const [drivesLoading, setDrivesLoading] = useState(false);
+  const [companies, setCompanies] = useState<Array<{ id: string; name: string; industry: string | null; website: string | null; tier: string | null }>>([]);
+  const [verificationQueue, setVerificationQueue] = useState<Array<{ userId: string; usn: string; fullName: string; departmentCode: string; cgpa: number; status: string; submittedAt: string }>>([]);
   const [profileName, setProfileName] = useState(student.name);
   const [profileUsn, setProfileUsn] = useState(student.usn);
   const [profileCgpa, setProfileCgpa] = useState(String(student.cgpa));
@@ -58,13 +65,14 @@ export function ModuleScreen({ route, navigation }: Props) {
   const [reminderCount, setReminderCount] = useState(2);
 
   const lowerSearch = search.toLowerCase();
-  const visibleDrives = mockDrives.filter(item =>
+  const visibleDrives = serverDrives.filter(item =>
     `${item.company} ${item.role}`.toLowerCase().includes(lowerSearch),
   );
   const visibleStudents = mockStudents.filter(item =>
     `${item.name} ${item.usn}`.toLowerCase().includes(lowerSearch),
   );
-  const isDriveModule = /drive|registr|eligib|deadline|reminder|company/i.test(module);
+  const isCompanyModule = /company|companies/i.test(module);
+  const isDriveModule = /drive|registr|eligib|deadline|reminder/i.test(module);
   const isStudentModule = role === 'student';
   const isVerificationModule = /verification|correction|review/i.test(module);
   const isProfileModule = /profile|personal|academic|master/i.test(module);
@@ -72,6 +80,43 @@ export function ModuleScreen({ route, navigation }: Props) {
   const isOfferModule = /offer/i.test(module);
   const isOptOutModule = /opt-out/i.test(module);
   const isNotificationModule = /notification|notice|communication|announcement/i.test(module);
+  const isConnectedModule = isDriveModule || isCompanyModule || (role === 'fpc' && isVerificationModule) || (role === 'student' && (isOfferModule || isNotificationModule));
+
+  useEffect(() => {
+    if (!isDriveModule || !accessToken) return;
+    let active = true;
+    setDrivesLoading(true);
+    workflowApi.listDrives(accessToken).then(items => {
+      if (active) setServerDrives(items);
+    }).catch(error => {
+      if (active) setStatus(error instanceof Error ? error.message : 'Could not load placement drives.');
+    }).finally(() => {
+      if (active) setDrivesLoading(false);
+    });
+    return () => { active = false; };
+  }, [accessToken, isDriveModule]);
+
+  useEffect(() => {
+    if (!isCompanyModule || !accessToken) return;
+    let active = true;
+    workflowApi.listCompanies(accessToken).then(items => {
+      if (active) setCompanies(items);
+    }).catch(error => {
+      if (active) setStatus(error instanceof Error ? error.message : 'Could not load companies.');
+    });
+    return () => { active = false; };
+  }, [accessToken, isCompanyModule]);
+
+  useEffect(() => {
+    if (role !== 'fpc' || !isVerificationModule || !accessToken) return;
+    let active = true;
+    workflowApi.listVerificationQueue(accessToken).then(items => {
+      if (active) setVerificationQueue(items);
+    }).catch(error => {
+      if (active) setStatus(error instanceof Error ? error.message : 'Could not load the verification queue.');
+    });
+    return () => { active = false; };
+  }, [accessToken, isVerificationModule, role]);
 
   const exportText = async (title: string, content: string) => {
     try {
@@ -88,10 +133,19 @@ export function ModuleScreen({ route, navigation }: Props) {
         <Text style={styles.backText}>‹ Back</Text>
       </Pressable>
       <Text style={styles.title}>{module}</Text>
-      <Text style={styles.subtitle}>{role.replace('_', ' ').toUpperCase()} · Development mock workflow</Text>
-      <FeedbackMessage message="Mock data — no permanent database write is performed." tone="info" />
+      <Text style={styles.subtitle}>{role.replace('_', ' ').toUpperCase()} · {isConnectedModule ? 'Connected workflow' : 'Development preview'}</Text>
+      {!isConnectedModule ? <FeedbackMessage message="This module is still a development preview; changes are not saved to PostgreSQL." tone="info" /> : null}
       <FormField label="Search" value={search} placeholder="Search records..." onChangeText={setSearch} />
-      {status ? <FeedbackMessage message={status} tone="success" /> : null}
+      {status ? <FeedbackMessage message={status} tone={/could not|failed|not eligible|closed|error/i.test(status) ? 'error' : 'success'} /> : null}
+      {isDriveModule && drivesLoading ? <FeedbackMessage message="Loading live placement drives…" tone="info" /> : null}
+      {isCompanyModule ? companies.filter(company => company.name.toLowerCase().includes(lowerSearch)).map(company => (
+        <View key={company.id} style={styles.card}>
+          <Text style={styles.cardTitle}>{company.name}</Text>
+          <Text style={styles.detail}>{company.industry ?? 'Industry not specified'} · {company.tier ?? 'Tier not set'}</Text>
+          {company.website ? <Text style={styles.detail}>{company.website}</Text> : null}
+        </View>
+      )) : null}
+      {isDriveModule && !drivesLoading && visibleDrives.length === 0 ? <FeedbackMessage message="No placement drives are currently available from the server." tone="info" /> : null}
 
       {isProfileModule && isStudentModule ? (
         <View style={styles.card}>
@@ -154,20 +208,23 @@ export function ModuleScreen({ route, navigation }: Props) {
           <FormField label="CTC (LPA)" value={offerCtc} placeholder="10" keyboardType="decimal-pad" onChangeText={setOfferCtc} />
           <FormField label="Offer date" value={offerDate} placeholder="2026-12-01" onChangeText={setOfferDate} />
           <FormField label="Proof link" value={offerProof} placeholder="https://..." autoCapitalize="none" onChangeText={setOfferProof} />
-          <PrimaryButton title="Submit mock offer" onPress={() => {
+          <PrimaryButton title="Submit offer" onPress={async () => {
             const offer = { companyName: offerCompany, role: offerRole, ctc: Number(offerCtc), offerDate, proofLink: offerProof };
             const errors = validateOffCampusOffer(offer);
             if (errors.length) {
               setStatus(`Validation: ${errors.join(' ')}`);
               return;
             }
-            mockSessionRepository.submitOffer({
-              id: `offer-${mockOffers.length + 1}`,
-              studentUsn: student.usn,
-              ...offer,
-              status: 'Pending verification',
-            });
-            setStatus('Mock offer submitted for verification.');
+            if (!accessToken) { setStatus('Sign in again before submitting an offer.'); return; }
+            try {
+              const saved = await workflowApi.submitOffCampusOffer(accessToken, {
+                companyName: offer.companyName, jobTitle: offer.role, employmentType: 'full_time',
+                packageLpa: offer.ctc, offerDate: offer.offerDate, proofUrl: offer.proofLink || undefined,
+              });
+              setStatus(`Offer submitted for verification (${saved.id}).`);
+            } catch (error) {
+              setStatus(error instanceof Error ? error.message : 'Offer submission failed.');
+            }
           }} />
           {mockOffers.map(offer => (
             <Text key={offer.id} style={styles.detail}>{offer.companyName} · {offer.role} · ₹{offer.ctc} LPA · {offer.status}</Text>
@@ -212,17 +269,19 @@ export function ModuleScreen({ route, navigation }: Props) {
               <Text style={[styles.toggleText, value && styles.toggleTextActive]}>{label}: {value ? 'On' : 'Off'}</Text>
             </Pressable>
           ))}
-          <PrimaryButton title="Save mock preferences" onPress={() => {
-            mockSessionRepository.updateNotificationPreferences({
-              email: emailPreference, whatsapp: whatsappPreference, inApp: inAppPreference,
-            });
-            setStatus('Mock notification preferences saved for this session.');
+          <PrimaryButton title="Save preferences" onPress={async () => {
+            if (!accessToken) { setStatus('Sign in again before saving preferences.'); return; }
+            try {
+              await workflowApi.saveNotificationPreferences(accessToken, { email: emailPreference, whatsapp: whatsappPreference, inApp: inAppPreference, push: false });
+              setStatus('Notification preferences saved to PostgreSQL.');
+            } catch (error) {
+              setStatus(error instanceof Error ? error.message : 'Could not save notification preferences.');
+            }
           }} />
         </View>
       ) : null}
 
       {isDriveModule ? visibleDrives.map(drive => {
-        const eligibility = calculateEligibility(student, drive);
         const duplicate = isDuplicateRegistration(registered, drive.id);
         return (
           <View key={drive.id} style={styles.card}>
@@ -236,11 +295,20 @@ export function ModuleScreen({ route, navigation }: Props) {
             </Text>
             <Text style={styles.detail}>Departments: {drive.departments.join(', ')}</Text>
             <Text style={styles.detail}>CGPA: {drive.minCgpa} · Backlogs: maximum {drive.maxBacklogs}</Text>
-            <FeedbackMessage message={eligibility.eligible ? 'Eligible based on mock profile.' : eligibility.reasons.join(' ')} tone={eligibility.eligible ? 'success' : 'error'} />
+            <FeedbackMessage message="Eligibility is checked against your verified profile by the server." tone="info" />
             {role === 'student' ? (
-              <PrimaryButton title={duplicate ? 'Already registered' : 'Register mock application'} disabled={!eligibility.eligible || duplicate} onPress={() => {
-                setRegistered(current => [...current, drive.id]);
-                setStatus(`Mock registration submitted for ${drive.company}.`);
+              <PrimaryButton title={duplicate ? 'Registered in this session' : 'Register for drive'} disabled={duplicate || !accessToken} onPress={async () => {
+                try {
+                  const result = await workflowApi.registerForDrive(accessToken!, drive.id);
+                  if (result.registered) {
+                    setRegistered(current => [...current, drive.id]);
+                    setStatus(`Your application for ${drive.company} was saved to PostgreSQL.`);
+                  } else {
+                    setStatus(result.reason === 'already_registered' ? 'You are already registered for this drive.' : 'Registration was not completed.');
+                  }
+                } catch (error) {
+                  setStatus(error instanceof Error ? error.message : 'Registration failed.');
+                }
               }} />
             ) : (
               <PrimaryButton title="Open mock drive editor" onPress={() => setStatus(`Mock editor opened for ${drive.company}.`)} />
@@ -249,7 +317,31 @@ export function ModuleScreen({ route, navigation }: Props) {
         );
       }) : null}
 
-      {!isDriveModule && !isProfileModule && !isResumeModule && !isOfferModule && !isOptOutModule && !isNotificationModule
+      {role === 'fpc' && isVerificationModule ? verificationQueue.map(item => (
+        <View key={item.userId} style={styles.card}>
+          <Text style={styles.cardTitle}>{item.fullName}</Text>
+          <Text style={styles.detail}>{item.usn} · {item.departmentCode} · CGPA {item.cgpa}</Text>
+          <Text style={styles.detail}>Submitted: {new Date(item.submittedAt).toLocaleString('en-IN')}</Text>
+          <PrimaryButton title="Approve verified profile" onPress={async () => {
+            if (!accessToken) return;
+            try {
+              await workflowApi.reviewStudentVerification(accessToken, item.userId, 'verified');
+              setVerificationQueue(current => current.filter(studentItem => studentItem.userId !== item.userId));
+              setStatus(`Verified ${item.usn}.`);
+            } catch (error) { setStatus(error instanceof Error ? error.message : 'Verification failed.'); }
+          }} />
+          <PrimaryButton title="Reject profile" onPress={async () => {
+            if (!accessToken) return;
+            try {
+              await workflowApi.reviewStudentVerification(accessToken, item.userId, 'rejected', 'Please correct the submitted profile details.');
+              setVerificationQueue(current => current.filter(studentItem => studentItem.userId !== item.userId));
+              setStatus(`Rejected ${item.usn}; the student can correct and resubmit.`);
+            } catch (error) { setStatus(error instanceof Error ? error.message : 'Review failed.'); }
+          }} />
+        </View>
+      )) : null}
+
+      {!isDriveModule && !isCompanyModule && !isProfileModule && !isResumeModule && !isOfferModule && !isOptOutModule && !isNotificationModule && role !== 'fpc'
         ? visibleStudents.map(item => (
           <View key={item.usn} style={styles.card}>
             <Text style={styles.cardTitle}>{item.name}</Text>
@@ -263,7 +355,7 @@ export function ModuleScreen({ route, navigation }: Props) {
           </View>
         )) : null}
 
-      {isVerificationModule ? mockCorrections.map(correction => (
+      {isVerificationModule && role !== 'fpc' ? mockCorrections.map(correction => (
         <View key={correction.id} style={styles.card}>
           <Text style={styles.cardTitle}>Correction · {correction.studentName}</Text>
           <Text style={styles.detail}>{correction.reason}</Text>

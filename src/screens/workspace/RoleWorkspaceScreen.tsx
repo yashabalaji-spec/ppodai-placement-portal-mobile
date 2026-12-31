@@ -60,12 +60,13 @@ export function RoleWorkspaceScreen({ navigation }: Props) {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Quick actions</Text>
         {modules.slice(0, 4).map(module => (
-          <PrimaryButton
-            key={module}
-            title={module}
-            onPress={() => navigation.navigate('Module', { role: user.role, module })}
-          />
-        ))}
+      <View key={module} style={styles.quickActionButton}>
+        <PrimaryButton
+          title={module}
+          onPress={() => navigation.navigate('Module', { role: user.role, module })}
+        />
+      </View>
+    ))}
       </View>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Recent activity</Text>
@@ -149,5 +150,8 @@ const styles = StyleSheet.create({
   statLabel: {
     color: colors.muted,
     fontSize: 11,
+  },
+    quickActionButton: {
+    marginBottom: 12,
   },
 });

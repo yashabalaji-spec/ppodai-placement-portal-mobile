@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 import { RoleWorkspaceScreen } from '../src/screens/role/RoleWorkspaceScreen';
 
 const mockUseAuth = jest.fn();
-jest.mock('../src/contexts/AuthContext', () => ({
+jest.mock('../src/auth/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
 }));
 jest.mock('../src/services/placementApi', () => ({
@@ -33,15 +33,17 @@ jest.mock('../src/services/placementApi', () => ({
     updateDriveRegistration: jest.fn(),
     getPccAnalytics: jest.fn(),
     getHrScreeningReports: jest.fn(),
-    getMockHrCandidates: jest.fn(),
-    getMockHrJobs: jest.fn(),
-    createMockHrJob: jest.fn(),
-    evaluateMockHrCandidate: jest.fn(),
-    updateMockHrCandidateStage: jest.fn(),
-    getMockAttendanceDrives: jest.fn(),
-    getMockAttendanceRecords: jest.fn(),
-    scanMockAttendance: jest.fn(),
-    correctMockAttendance: jest.fn(),
+    getHrCandidateSources: jest.fn(),
+    getHrCandidates: jest.fn(),
+    getHrJobs: jest.fn(),
+    createHrCandidate: jest.fn(),
+    createHrJob: jest.fn(),
+    evaluateHrCandidate: jest.fn(),
+    updateHrCandidateStage: jest.fn(),
+    getAttendanceDrives: jest.fn(),
+    getAttendanceRecords: jest.fn(),
+    scanAttendance: jest.fn(),
+    correctAttendance: jest.fn(),
     getFpcStudents: jest.fn(),
     verifyFpcStudent: jest.fn(),
     getSpcNotices: jest.fn(),
@@ -57,19 +59,19 @@ jest.mock('../src/services/placementApi', () => ({
 
 const mockPlacementApi = jest.requireMock('../src/services/placementApi').placementApi as Record<string, jest.Mock>;
 const studentAuth = {
-  session: {
-    accessToken: 'test-access-token',
-    user: {
-      id: 'student-1',
-      identifier: '1GA-TEST',
-      displayName: 'Test Student',
-      role: 'student',
-      departmentCode: 'CSE',
-    },
+  status: 'signed-in',
+  accessToken: 'test-access-token',
+  logoutNotice: null,
+  user: {
+    id: 'student-1',
+    identifier: '1GA-TEST',
+    displayName: 'Test Student',
+    role: 'student',
+    departmentCodes: ['CSE'],
+    permissions: [],
   },
-  sessionError: null,
-  retrySession: jest.fn(),
   signOut: jest.fn(),
+  retrySessionRestore: jest.fn(),
 };
 
 function pressText(root: ReactTestRenderer.ReactTestInstance, label: string) {
@@ -99,6 +101,11 @@ describe('role-specific placement workspace', () => {
         timezone: 'Asia/Kolkata',
         min_cgpa: '7',
         max_active_backlogs: 0,
+        min_tenth_percentage: null,
+        min_twelfth_percentage: null,
+        bond_required: false,
+        bond_details: null,
+        bond_accepted: false,
         company_id: 'company-1',
         questions: [],
         registration_id: null,
@@ -106,6 +113,7 @@ describe('role-specific placement workspace', () => {
         application_locked: null,
         targetedDepartments: ['CSE'],
         eligible: true,
+        ineligibleReasons: [],
         registrationOpen: true,
       }],
     });
@@ -125,6 +133,11 @@ describe('role-specific placement workspace', () => {
         timezone: 'Asia/Kolkata',
         min_cgpa: '7',
         max_active_backlogs: 0,
+        min_tenth_percentage: null,
+        min_twelfth_percentage: null,
+        bond_required: false,
+        bond_details: null,
+        bond_accepted: false,
         company_id: 'company-1',
         questions: [],
         registration_id: null,
@@ -132,6 +145,7 @@ describe('role-specific placement workspace', () => {
         application_locked: null,
         targetedDepartments: ['CSE'],
         eligible: true,
+        ineligibleReasons: [],
         registrationOpen: true,
       }],
     });
@@ -162,16 +176,14 @@ describe('role-specific placement workspace', () => {
       'test-access-token',
       'drive-1',
       {},
+      false,
     );
   });
 
   test('loads HOD correction reviews from the authenticated department workspace', async () => {
     mockUseAuth.mockReturnValue({
       ...studentAuth,
-      session: {
-        ...studentAuth.session,
-        user: { ...studentAuth.session.user, role: 'hod' },
-      },
+      user: { ...studentAuth.user, role: 'hod' },
     });
     mockPlacementApi.getHodCorrections.mockResolvedValue({ requests: [] });
     let renderer: ReactTestRenderer.ReactTestRenderer;
@@ -194,40 +206,41 @@ describe('role-specific placement workspace', () => {
     ).toBe(true);
   });
 
-  test('shows synthetic HR candidate work only in the HR workspace', async () => {
+  test('loads persisted HR ATS records through the HR APIs', async () => {
     mockUseAuth.mockReturnValue({
       ...studentAuth,
-      session: {
-        ...studentAuth.session,
-        user: { ...studentAuth.session.user, role: 'hr' },
-      },
+      user: { ...studentAuth.user, role: 'hr' },
     });
-    mockPlacementApi.getMockHrCandidates.mockResolvedValue({
-      source: 'mock_fixtures',
+    mockPlacementApi.getHrCandidates.mockResolvedValue({
+      source: 'mongodb',
       candidates: [{
         id: 'candidate-1',
+        sourceStudentUserId: 'student-1',
         displayName: 'Demo Candidate',
-        studentNumber: 'DEMO-CSE-001',
+        studentNumber: '1GA-TEST',
         department: 'CSE',
         degree: 'BE',
         semester: 7,
         cgpa: 8.4,
         skills: ['TypeScript'],
         internships: 1,
-        projects: [{ name: 'Demo project', description: 'Fixture', proofUrl: '' }],
+        projects: [{ name: 'Demo project', description: 'Project details', proofUrl: '' }],
         certifications: [],
         resumeSnapshot: {
-          filename: 'DEMO-CSE-001_DEMO.pdf',
-          status: 'mock_profile_snapshot',
+          filename: '1GA-TEST_resume_snapshot.txt',
+          status: 'profile_snapshot',
           content: ['Demo Candidate'],
         },
         stage: 'application_received',
         stageHistory: [],
         evaluations: [],
-        mockData: true,
+        snapshotAt: '2026-01-01T00:00:00Z',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
       }],
     });
-    mockPlacementApi.getMockHrJobs.mockResolvedValue({ source: 'in_memory_mock_repository', jobs: [] });
+    mockPlacementApi.getHrJobs.mockResolvedValue({ source: 'mongodb', jobs: [] });
+    mockPlacementApi.getHrCandidateSources.mockResolvedValue({ source: 'postgresql', students: [] });
     let renderer: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = ReactTestRenderer.create(<RoleWorkspaceScreen />);
@@ -242,10 +255,12 @@ describe('role-specific placement workspace', () => {
       root.findByProps({ accessibilityLabel: 'Refresh data' }).props.onPress();
       await Promise.resolve();
     });
-    expect(mockPlacementApi.getMockHrCandidates).toHaveBeenCalledWith('test-access-token');
+    expect(mockPlacementApi.getHrCandidates).toHaveBeenCalledWith('test-access-token');
+    expect(mockPlacementApi.getHrJobs).toHaveBeenCalledWith('test-access-token');
+    expect(mockPlacementApi.getHrCandidateSources).toHaveBeenCalledWith('test-access-token');
     expect(
       root.findAllByType(Text).some((item) =>
-        React.Children.toArray(item.props.children).join('').includes('SYNTHETIC DEMO PROFILE'),
+        React.Children.toArray(item.props.children).join('').includes('Demo Candidate · 1GA-TEST'),
       ),
     ).toBe(true);
     expect(
@@ -255,24 +270,21 @@ describe('role-specific placement workspace', () => {
     ).toBe(true);
   });
 
-  test('PCC can submit a barcode through the mock attendance API', async () => {
+  test('PCC can submit attendance through the persistent attendance API', async () => {
     mockUseAuth.mockReturnValue({
       ...studentAuth,
-      session: {
-        ...studentAuth.session,
-        user: { ...studentAuth.session.user, role: 'pcc' },
-      },
+      user: { ...studentAuth.user, role: 'pcc' },
     });
-    mockPlacementApi.getMockAttendanceDrives.mockResolvedValue({
-      source: 'mock_fixtures',
-      drives: [{ id: 'DEMO-DRIVE-001', title: 'Mock drive', mockData: true }],
+    mockPlacementApi.getAttendanceDrives.mockResolvedValue({
+      source: 'postgresql',
+      drives: [{ id: 'drive-1', title: 'Development drive' }],
     });
-    mockPlacementApi.getMockAttendanceRecords.mockResolvedValue({
-      source: 'in_memory_mock_repository',
+    mockPlacementApi.getAttendanceRecords.mockResolvedValue({
+      source: 'postgresql',
       records: [],
     });
-    mockPlacementApi.scanMockAttendance.mockResolvedValue({
-      source: 'in_memory_mock_repository',
+    mockPlacementApi.scanAttendance.mockResolvedValue({
+      source: 'postgresql',
       record: {},
     });
     let renderer: ReactTestRenderer.ReactTestRenderer;
@@ -285,17 +297,42 @@ describe('role-specific placement workspace', () => {
       await Promise.resolve();
     });
     act(() => {
-      root.findByProps({ accessibilityLabel: 'Student barcode identifier' })
-        .props.onChangeText('GAT-DEMO-CSE-001');
+      root.findByProps({ accessibilityLabel: 'Student USN or barcode' })
+        .props.onChangeText('1GA21CS001');
     });
     await act(async () => {
       pressText(root, 'Scan / mark attended');
       await Promise.resolve();
     });
-    expect(mockPlacementApi.scanMockAttendance).toHaveBeenCalledWith(
+    expect(mockPlacementApi.scanAttendance).toHaveBeenCalledWith(
       'test-access-token',
-      'DEMO-DRIVE-001',
-      'GAT-DEMO-CSE-001',
+      'drive-1',
+      '1GA21CS001',
     );
+  });
+
+  test.each([
+    ['admin', 'Manage drives'],
+    ['faculty_mgmt', 'Placement overview'],
+    ['principal', 'Attendance records'],
+    ['placement_dean', 'Manage drives'],
+    ['hod', 'Profile correction requests'],
+    ['pcc', 'Placement analytics'],
+    ['fpc', 'Student verification'],
+    ['spc', 'Department notices'],
+    ['student', 'Eligible drives'],
+  ])('%s receives its role-specific workflow navigation', async (role, menuItem) => {
+    mockUseAuth.mockReturnValue({
+      ...studentAuth,
+      user: { ...studentAuth.user, role },
+    });
+    let renderer: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<RoleWorkspaceScreen />);
+    });
+    expect(() => renderer!.root.findByProps({ accessibilityLabel: menuItem })).not.toThrow();
+    await act(async () => {
+      renderer!.unmount();
+    });
   });
 });

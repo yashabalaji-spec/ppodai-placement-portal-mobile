@@ -45,6 +45,9 @@ CREATE TABLE student_verification_requests (
   UNIQUE (id)
 );
 
+CREATE UNIQUE INDEX student_verification_one_pending_idx
+  ON student_verification_requests (user_id) WHERE status = 'submitted';
+
 CREATE TABLE email_verification_requests (
   id UUID PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -86,6 +89,8 @@ CREATE TABLE profile_correction_requests (
 
 CREATE INDEX profile_correction_status_idx
   ON profile_correction_requests (status, submitted_at DESC);
+CREATE UNIQUE INDEX profile_correction_one_pending_idx
+  ON profile_correction_requests (user_id) WHERE status = 'pending';
 
 CREATE TABLE student_skills (
   id UUID PRIMARY KEY,

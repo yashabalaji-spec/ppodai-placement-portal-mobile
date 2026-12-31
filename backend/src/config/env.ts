@@ -39,6 +39,7 @@ const environmentSchema = z.object({
   SMTP_HOST: optionalSetting,
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_SECURE: booleanFromEnv,
+  SMTP_REQUIRE_TLS: z.enum(['true', 'false']).default('true').transform(value => value === 'true'),
   SMTP_USER: optionalSetting,
   SMTP_PASSWORD: optionalSetting,
   SMTP_FROM: optionalEmail,
@@ -47,6 +48,8 @@ const environmentSchema = z.object({
   SMS_OTP_PROVIDER: z.enum(['mock', 'msg91']).default('mock'),
   MSG91_AUTH_KEY: optionalSetting,
   MSG91_OTP_TEMPLATE_ID: optionalSetting,
+  HR_MONGODB_URI: optionalSetting,
+  HR_MONGODB_DATABASE: optionalSetting,
 });
 
 export type AppConfig = {
@@ -65,11 +68,16 @@ export type AppConfig = {
   smsOtpProvider: 'mock' | 'msg91';
   msg91AuthKey?: string;
   msg91OtpTemplateId?: string;
+  hrMongo?: {
+    uri: string;
+    database: string;
+  };
   smtp:
     | {
         host: string;
         port: number;
         secure: boolean;
+        requireTls: boolean;
         user: string;
         password: string;
         from: string;
@@ -87,6 +95,28 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   }
 
   const values = parsed.data;
+  if (Boolean(values.HR_MONGODB_URI) !== Boolean(values.HR_MONGODB_DATABASE)) {
+    throw new Error('HR_MONGODB_URI and HR_MONGODB_DATABASE must be configured together.');
+  }
+  if (values.HR_MONGODB_URI) {
+    let mongoUrl: URL;
+    try {
+      mongoUrl = new URL(values.HR_MONGODB_URI);
+    } catch {
+      throw new Error('HR_MONGODB_URI must be a valid MongoDB Atlas URI.');
+    }
+    if (
+      mongoUrl.protocol !== 'mongodb+srv:' ||
+      !mongoUrl.hostname ||
+      mongoUrl.searchParams.get('tls')?.toLowerCase() === 'false' ||
+      mongoUrl.searchParams.get('ssl')?.toLowerCase() === 'false'
+    ) {
+      throw new Error('HR_MONGODB_URI must use a TLS-enabled mongodb+srv connection.');
+    }
+    if (!/^[a-zA-Z0-9_-]{1,63}$/.test(values.HR_MONGODB_DATABASE!)) {
+      throw new Error('HR_MONGODB_DATABASE must be a valid database name.');
+    }
+  }
   if (values.NODE_ENV === 'production' && !values.DATABASE_SSL) {
     throw new Error('DATABASE_SSL must be true in production.');
   }
@@ -138,6 +168,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   if (values.NODE_ENV === 'production' && !hasCompleteSmtpSettings) {
     throw new Error('Production requires SMTP delivery for student email verification.');
   }
+  if (values.NODE_ENV === 'production' && !values.SMTP_REQUIRE_TLS) {
+    throw new Error('SMTP_REQUIRE_TLS must be true in production.');
+  }
 
   return {
     nodeEnv: values.NODE_ENV,
@@ -168,11 +201,20 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
           msg91OtpTemplateId: values.MSG91_OTP_TEMPLATE_ID,
         }
       : {}),
+    ...(values.HR_MONGODB_URI && values.HR_MONGODB_DATABASE
+      ? {
+          hrMongo: {
+            uri: values.HR_MONGODB_URI,
+            database: values.HR_MONGODB_DATABASE,
+          },
+        }
+      : {}),
     smtp: hasCompleteSmtpSettings
       ? {
           host: values.SMTP_HOST!,
           port: values.SMTP_PORT,
           secure: values.SMTP_SECURE,
+          requireTls: values.SMTP_REQUIRE_TLS,
           user: values.SMTP_USER!,
           password: values.SMTP_PASSWORD!,
           from: values.SMTP_FROM!,

@@ -1,4 +1,5 @@
 import { ApiError } from './ApiError';
+import { refreshAccessToken } from '../auth/accessTokenRefresh';
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -29,31 +30,41 @@ export class ApiClient {
     const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
 
     try {
-      const response = await this.fetchImplementation(
-        new URL(path.replace(/^\/+/, ''), this.baseUrl).toString(),
-        {
+      const url = new URL(path.replace(/^\/+/, ''), this.baseUrl).toString();
+      const send = (accessToken = options.accessToken) => this.fetchImplementation(url, {
           method: options.method ?? 'GET',
           headers: {
             Accept: 'application/json',
             ...(options.body === undefined
               ? {}
               : { 'Content-Type': 'application/json' }),
-            ...(options.accessToken
-              ? { Authorization: `Bearer ${options.accessToken}` }
+            ...(accessToken
+              ? { Authorization: `Bearer ${accessToken}` }
               : {}),
           },
           body: options.body === undefined ? undefined : JSON.stringify(options.body),
           signal: controller.signal as RequestInit['signal'],
-        },
-      );
+        });
+      let response = await send();
+      let payload = (await response.json().catch(() => null)) as
+        | (T & ApiErrorResponse)
+        | null;
+
+      if (
+        response.status === 401 &&
+        options.accessToken &&
+        payload?.error?.code === 'session_invalid'
+      ) {
+        response = await send(await refreshAccessToken(options.accessToken));
+        payload = (await response.json().catch(() => null)) as
+          | (T & ApiErrorResponse)
+          | null;
+      }
 
       if (response.status === 204) {
         return undefined as T;
       }
 
-      const payload = (await response.json().catch(() => null)) as
-        | (T & ApiErrorResponse)
-        | null;
       if (!response.ok) {
         throw new ApiError(
           response.status,

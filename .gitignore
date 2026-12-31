@@ -60,6 +60,7 @@ yarn-error.log
 .env
 .env.*
 !.env.example
+backend/.demo-users.local.json
 credentials*.json
 service-account*.json
 firebase-adminsdk-*.json
